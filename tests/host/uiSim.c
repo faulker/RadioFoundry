@@ -33,6 +33,13 @@
 #include "ui/ui_screens.h"
 #include "ui/gfx.h"
 
+// Tools > Scan starts the zone's scan, or opens the Scan menu with the zone first
+#if CONFIG_SCAN_LISTS
+#define SCAN_GO		"ok 6 1 ok"
+#else
+#define SCAN_GO		"ok 6 1"
+#endif
+
 // A message as long as a DMR message can be (143 characters): the message screen shortens it
 #define LONG_SMS "Your_Special_Configuration_is:_Active_SMS:_LONG_SMS_Delay:_2.5_s_Retries:_3_Language:_English_" \
 	"Time_zone:_UTC_Units:_metric_Echo:_off_Thanks."
@@ -148,6 +155,15 @@ static const struct { const char *name, *script; } gallery[] = {
 #endif
 #endif
 	{ "tools", "ok 6" },
+#if CONFIG_APRS_RADAR
+	{ "aprs_radar", "aprs:many ok 6 8 up up up ok 0 down" }, { "aprs_radar_nopos", "ok 6 8 up up up ok aprs:nopos 0" },
+#endif
+#if CONFIG_BANDSCOPE
+	{ "bandscope", "ok 6 up ok" },
+	{ "scan_menu", "ok 6 1" },
+	{ "bandscope_range", "ok 6 up ok ctx 4 3 0" },
+	{ "bandscope_listening", "ok 6 up ok 8 0" },
+#endif
 #if CONFIG_SATELLITE_TLE
 	{ "satellite_passes", "ok 6 9" },
 	{ "satellite", "ok 6 9 ok" },
@@ -183,7 +199,7 @@ static const struct { const char *name, *script; } gallery[] = {
 	{ "crash_send_to", "crash:on ok 7 up ok down down down down ok 2" },
 	{ "talk_target_picker", "call:9991234,91,g tt" },
 	{ "talk_target_picker_vfo", "ok 4 up ok quick 4 tt" },
-	{ "scan_actions", "ok 6 1 ctx" },
+	{ "scan_actions", SCAN_GO " ctx" },
 #if CONFIG_DUAL_WATCH
 	// Dual watch (docs/ux/dual-watch.md): A = channel 3, B = channel 5 of the zone unless the script picks another
 	{ "dual_pick", "quick 7 ctx 3" },
@@ -277,7 +293,7 @@ static const struct { const char *name, *script; } worst_screens[] = {
 	{ "w_reply", "call:9999999,16776415,g" },
 	{ "w_lastheard", "call:9999999,16776415,g wait:11000" },
 	{ "w_lastheard_unknown", "call:9991999,16776414,g wait:11000" },
-	{ "w_status_marks", "msg:9999999," LONG_MSG " msg:9998765,OK wait:9000 quick 5 6 back ok 6 1 power:3 "
+	{ "w_status_marks", "msg:9999999," LONG_MSG " msg:9998765,OK wait:9000 quick 5 6 back " SCAN_GO " power:3 "
 		"battery:5 long:quick" },
 	{ "w_fm_marks", "down quick 5 7 1 back battery:100" },
 	{ "w_tx", "power:3 pttdown" },
@@ -311,13 +327,13 @@ static const struct { const char *name, *script; } worst_screens[] = {
 	{ "w_vfo", "ok 4 up ok 4 4 6 0 0 6 2 5 ok" },
 	{ "w_vfo_entry", "ok 4 up ok 4 4 6 0 0 6 2" },
 	{ "w_temporary", "quick 1 2 3 1 5 ok back" },
-	{ "w_scan", "ok 6 1" },
+	{ "w_scan", SCAN_GO },
 	{ "w_lock_toast", "long:quick 5" },
 	{ "w_large", "ok 7 2 down down down down down ok long:back" },
 	{ "w_large_fm", "ok 7 2 down down down down down ok long:back down" },
 	{ "w_off_banner", "offfailed" },
 	{ "w_low_battery", "battery:5" },
-	{ "w_hub_unread", "msg:9999999,OK msg:9998765,OK wait:9000 ok 6 1 ok" },
+	{ "w_hub_unread", "msg:9999999,OK msg:9998765,OK wait:9000 " SCAN_GO " ok" },
 	{ "w_roaming", "ok 6 6 1 wait:4000" },
 	{ "w_aprs", "ok 6 8" },
 	{ "w_aprs_nocall", "aprs:nocall ok 6 8" },

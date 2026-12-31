@@ -17,6 +17,12 @@
 #ifndef CONFIG_DMR_PRIVACY
 #define CONFIG_DMR_PRIVACY		1
 #endif
+#ifndef CONFIG_KEYS_WRITE_ONLY
+#define CONFIG_KEYS_WRITE_ONLY		0
+#endif
+#ifndef CONFIG_DMR_ARC4
+#define CONFIG_DMR_ARC4			0
+#endif
 #ifndef CONFIG_DMR_AES
 #define CONFIG_DMR_AES			CONFIG_DMR_PRIVACY
 #endif
@@ -141,6 +147,22 @@
 #endif
 #ifndef CONFIG_DEBUGLINK
 #define CONFIG_DEBUGLINK		CONFIG_HOSTLINK
+#endif
+// Tools > Scan lists: the codeplug's scan lists (docs/spec/radio-features.md)
+#ifndef CONFIG_SCAN_LISTS
+#define CONFIG_SCAN_LISTS		0
+#endif
+// Tools > Nearby scan: a scan of the located channels closest to us (core/radio/nearby.h)
+#ifndef CONFIG_NEARBY
+#define CONFIG_NEARBY		0
+#endif
+// Stations heard as a radar (core/ui/ui_radar.c)
+#ifndef CONFIG_APRS_RADAR
+#define CONFIG_APRS_RADAR		0
+#endif
+// Tools > Bandscope: the band around the channel as bars (core/radio/bandscope.h)
+#ifndef CONFIG_BANDSCOPE
+#define CONFIG_BANDSCOPE		0
 #endif
 #ifndef CONFIG_SATELLITE_TLE
 #define CONFIG_SATELLITE_TLE		0

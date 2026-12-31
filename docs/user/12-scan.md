@@ -11,6 +11,8 @@ Which radios have scan and dual watch verified is in the [Radio reference](23-ra
 | **OK**, **6** (Tools), **1** (Scan) | **Back** on Home |
 | A side key set to **Scan** (Settings > Keys) | The same key again |
 
+On radios with the [Scan menu](#the-scan-menu), **1** opens the menu. Press **OK** once more to scan the zone.
+
 On a channel the radio scans the current zone ("Scanning this zone"). In the VFO it sweeps the band the VFO frequency
 is in ("Scanning the band"). The status line shows SCAN, and the channel name changes as the scan moves.
 
@@ -53,6 +55,17 @@ The scan actions:
 A noisy channel takes two presses this way (**#**, then **1**). Set a side key to **Scan skip** in
 [Settings > Keys](17-settings.md), on its press or its long press, and one press does what action 1 does.
 With no scan running the key only says "Not scanning".
+
+## The Scan menu
+
+On radios built with it, **Tools > Scan** opens a menu of what to scan. **OK** starts the highlighted row, and a number key starts the row with that number:
+
+- **Stop scan** (**0**) is first while a scan runs.
+- **This zone** (**1**) scans the current zone. In the VFO it is **This band**.
+- **Nearby** (**2**) scans the 16 channels closest to you, from the whole codeplug. It uses channels with a location set in the codeplug, and picks them again when you have moved 1 km. The zone line shows the distance.
+- **Your scan lists** (from **3**; past **9** they have no number) scan channels you picked, from any zone. **#** (the bottom line names another key if your radio has one) opens it to edit. There, **Add channel** (**1**) shows every channel that isn't in the list yet: **OK** adds one, and you can go on adding until you press **Back**. **OK** on a channel of the list takes it out. **Rename** (**2**) types a new name, 15 characters at most. **New list** starts an empty one. Delete lists with a CPS that supports them. A list scans its channels even when they are marked to skip.
+
+The keys work as in any scan. After a nearby or list scan the radio stays on those channels: change zone, pick a channel, or scan **This zone** to leave them.
 
 ## Dual watch
 

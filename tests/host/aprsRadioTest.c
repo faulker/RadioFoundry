@@ -886,6 +886,51 @@ static void test_manual_and_ptt_trigger(void)
 #endif
 }
 
+// A channel with its APRS setting on: our position follows each PTT transmission on the APRS frequency with automatic
+// beacons off, and the radio comes back to the channel. A channel without it sends nothing
+static void test_channel_beacon(void)
+{
+	reset();
+	aprs_set_test_call("Q1TST");
+	configure(0, false);
+	aprs_cfg_t c;
+	aprs_get_cfg(&c);
+	c.tx_on = false;
+	aprs_set_cfg(&c, now);
+	run(60u * 1000u);
+	req(RREQ_PTT, 1);
+	run(2000);
+	req(RREQ_PTT, 0);
+	run(20u * 1000u);
+	CHECK(hw.starts == 0);		// the setting is off here
+	chan.aprs = 1;
+	req(RREQ_ZONE_POS, 0);
+	run(50);
+	CHECK(sm.view.ch.aprs == 1);
+	req(RREQ_PTT, 1);
+	run(2000);
+	CHECK(hw.starts == 0 && hw.tx_hz == CH_HZ);	// never over the voice
+	req(RREQ_PTT, 0);
+	CHECK(wait_start(1, 6000));
+	CHECK(hw.tx_hz == APRS_HZ && sm.view.aprs_tx);
+	wait_idle();
+	CHECK(hw.rx_hz == CH_HZ);
+	aprs_view_t v;
+	aprs_get_view(&v);
+	CHECK(v.last_why == APRS_WHY_CHANNEL);
+	// again at once: under the 30 s minimum, dropped and not sent late
+	req(RREQ_PTT, 1);
+	run(2000);
+	req(RREQ_PTT, 0);
+	run(60u * 1000u);
+	CHECK(hw.starts == 1);
+	req(RREQ_PTT, 1);
+	run(2000);
+	req(RREQ_PTT, 0);
+	CHECK(wait_start(2, 6000));
+	wait_idle();
+}
+
 // APRS keys at the radio's current power level, a temporary change included (it used the settings' default, so a
 // radio stepped down to its lowest level still sent APRS at the default power)
 static void test_tx_power(void)
@@ -1877,6 +1922,20 @@ static void test_codeplug_path(void)
 	run(200);
 	aprs_get_cfg(&c);
 	CHECK(c.path == APRS_PATH_WIDE1);
+	// WIDE1-1,WIDE2-2 from the CPS too, and it goes on the air as two entries
+	strcpy(cp_path[0], "WIDE1-1");
+	strcpy(cp_path[1], "WIDE2-2");
+	cp_serial++;
+	run(200);
+	aprs_get_cfg(&c);
+	settings_read(&st);
+	CHECK(c.path == APRS_PATH_WIDE1_WIDE2_2 && settings_aprs_cp_path(&st) == APRS_PATH_WIDE1_WIDE2_2 + 1u);
+	CHECK(settings_aprs_cp_ssid(&st) != 0);		// the SSID's bits beside it untouched
+	CHECK(strcmp(aprs_path_text(c.path), "WIDE1-1,WIDE2-2") == 0);
+	strcpy(cp_path[0], "WIDE1-1");
+	cp_path[1][0] = '\0';
+	cp_serial++;
+	run(200);
 	// A path we don't offer is left alone
 	strcpy(cp_path[0], "RELAY");
 	strcpy(cp_path[1], "WIDE2-1");
@@ -2725,6 +2784,7 @@ int main(void)
 	test_ptt_cuts_burst();
 	test_not_amateur();
 	test_manual_and_ptt_trigger();
+	test_channel_beacon();
 	test_tx_power();
 	test_tx_power_own();
 	test_host_kiss_nmea();

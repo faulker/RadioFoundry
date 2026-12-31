@@ -263,6 +263,10 @@ typedef struct {
 	// DMR AES: the end of the MI positions reserved for our overs (dmrAesSeq_t, dmr-voice.md 5.1; appended: an older
 	// record reads 0, no position yet). A restart starts here, past every position sent
 	uint32_t aes_mi_res;
+	// What the channel knob (bits 0-3) and Up / Down (bits 4-7) do on Home, ui_home_nav_t (appended: an older record
+	// reads 0, the channel). Up / Down's first three are in updown_home, with 0 here. Through settings_*_home
+	uint8_t home_nav;
+	uint8_t reserved12[3];
 } settings_t;
 
 // Pages: settings_t is stored as records of SETTINGS_PAGE_BYTES each (settings-store.md 2.1). Only the pages its size
@@ -373,7 +377,21 @@ static inline uint8_t settings_updown_home_of(uint8_t updown_home)
 {
 	return (updown_home & 3u) <= 2u ? updown_home & 3u : 0;
 }
-static inline uint8_t settings_updown_home(const settings_t *s) { return settings_updown_home_of(s->updown_home); }
+static inline uint8_t settings_updown_home(const settings_t *s)
+{
+	return s->home_nav >> 4 ? s->home_nav >> 4 : settings_updown_home_of(s->updown_home);
+}
+// fn 0..2 as firmware from before home_nav reads them; a later one reads there as the channel
+static inline void settings_set_updown_home(settings_t *s, uint8_t fn)
+{
+	s->updown_home = (uint8_t)((s->updown_home & ~SETTINGS_SMALL_MASK) | (fn <= 2u ? fn : 0u));
+	s->home_nav = (uint8_t)((s->home_nav & 0x0Fu) | (fn <= 2u ? 0u : (unsigned)fn << 4));
+}
+static inline uint8_t settings_knob_home(const settings_t *s) { return s->home_nav & 0x0Fu; }
+static inline void settings_set_knob_home(settings_t *s, uint8_t fn)
+{
+	s->home_nav = (uint8_t)((s->home_nav & 0xF0u) | (fn & 0x0Fu));
+}
 
 // The crash report (docs/spec/crash-log.md 5.2), packed into spare bits so the record stays 236 bytes and an older
 // record reads as off with no target: the mode (0 off, 1 ask, 2 send at once) in accent bits 4-5; the target's

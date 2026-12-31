@@ -13,6 +13,7 @@
 #include "config.h"
 #include "radio/tones.h"
 #include "codeplug/codeplug_modes.h"	// channel kinds: the mode word
+#include "dmr/dmrAes.h"
 #if CONFIG_DMR_TRUNK
 #include "dmr/trunk/t3_ms.h"	// the engine's states, for the trunked status words
 #endif
@@ -296,12 +297,21 @@ static uint8_t rssi_bars(int16_t dbm)
 	return 0;
 }
 
+const char *ui_kind_name(const channel_t *ch)
+{
+#if CONFIG_DMR_ARC4
+	if (ch->kind == CODEPLUG_KIND_DMR_AES && ch->aes_alg == DMR_AES_ALG_ARC4)
+		return dmrAesAlgName(ch->aes_alg);
+#endif
+	return codeplug_kind_name(ch->kind);
+}
+
 // The mode word: AM where an FM channel or the VFO is received in AM (the air band); a channel of another kind
 // (docs/spec/channel-modes.md) its kind's short name
 static const char *mode_word(const radio_view_t *v)
 {
 	if (v->ch.kind != CODEPLUG_KIND_NONE) {
-		return codeplug_kind_name(v->ch.kind);
+		return ui_kind_name(&v->ch);
 	}
 	return v->ch.mode == RADIO_MODE_FM && v->am ? "AM" : ui_mode_name(v->ch.mode);
 }

@@ -85,6 +85,10 @@ uint8_t sct_board_boot_result(void);		// sct_boot_result_t
 // SCT_DMR_FIELD_MAX), 0 for a write's plain ACK. -1: not booted, a length the field doesn't have, the slot busy,
 // refused or no answer in SCT_FIELD_WAIT_MS
 int sct_board_field_io(uint8_t type, uint8_t id, const uint8_t *data, uint8_t n, bool query, uint8_t *out, uint8_t cap);
+// The field slot itself, for a board's own fields sent from its poll hooks (sct_dmr_field_begin and _poll) without
+// waiting: false while another user has it
+bool sct_board_slot_take(void);
+void sct_board_slot_give(void);
 // A field of up to 4 bytes, MSB first
 bool sct_board_field(uint8_t type, uint8_t id, uint32_t *val, bool write);
 

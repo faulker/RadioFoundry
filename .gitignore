@@ -41,3 +41,6 @@ personal_notes.md
 *.local.md
 .agents/
 .claude/
+
+# Radio backups: vendor firmware, calibration and codeplugs, never committed
+/backups/

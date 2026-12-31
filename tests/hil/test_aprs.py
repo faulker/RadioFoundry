@@ -86,7 +86,7 @@ def allowed_test_hz(hz):
     return hz not in APRS_HZ and tx_allowed(None, hz / 1e6)
 
 
-PATHS = ["", "WIDE1-1", "WIDE1-1,WIDE2-1", "WIDE2-1", "WIDE2-2"]
+PATHS = ["", "WIDE1-1", "WIDE1-1,WIDE2-1", "WIDE2-1", "WIDE2-2", "WIDE1-1,WIDE2-2"]
 VIAS = {"rf": 0, "dmr": 1, "both": 2}
 REGION_CUSTOM, POS_FIXED, PATH_NONE = 6, 3, 0
 RF_TRIES, MSG_TRIES = 3, 3

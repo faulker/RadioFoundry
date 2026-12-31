@@ -124,7 +124,7 @@ static void test_capture(void)
 	dmrAesStateInit(&st);
 	CHECK(!dmrAesHasKeys(&st), "empty keyring");
 	CHECK(!dmrAesSetKey(&st, DMR_AES_KEY_SLOTS, DMR_AES_ALG_AES256, 1, key), "bad slot");
-	CHECK(!dmrAesSetKey(&st, 0, 0x21, 1, key), "bad algorithm");
+	CHECK(!dmrAesSetKey(&st, 0, CONFIG_DMR_ARC4 ? 0x22 : 0x21, 1, key), "bad algorithm");
 	CHECK(dmrAesSetKey(&st, 0, DMR_AES_ALG_AES256, 1, key), "set key");
 	CHECK(dmrAesHasKeys(&st) && dmrAesFindKey(&st, DMR_AES_ALG_AES256, 1) == 0, "find key");
 	CHECK(dmrAesFindKey(&st, DMR_AES_ALG_AES256, 2) == -1, "other key ID");
@@ -569,12 +569,89 @@ static void test_mi_sequence(void)
 	CHECK(memcmp(st.keys[0].key, zero, sizeof(zero)) == 0, "key wiped");
 }
 
+#if CONFIG_DMR_ARC4
+// The scheme's other ciphers: AES-128 by its FIPS-197 vector, ARC4 by a keystream made with a separate script, then
+// both through the hook: the short algorithm ID, a gap of superframes, a wrong key ID and a wrong algorithm
+static void test_other_ciphers(void)
+{
+	uint8_t key[16], in[16], want[21], got[21], scratch[256];
+	aes256_ctx_t ctx;
+
+	hex("000102030405060708090a0b0c0d0e0f", key, 16);
+	hex("00112233445566778899aabbccddeeff", in, 16);
+	hex("69c4e0d86a7b0430d8cdb78070b4c55a", want, 16);
+	aes128Init(&ctx, key);
+	aes256Encrypt(&ctx, in, got);
+	CHECK(memcmp(got, want, 16) == 0, "AES-128 FIPS-197 C.1");
+
+	static const uint8_t k5[5] = { 1, 2, 3, 4, 5 };
+	CHECK(dmrArc4MiNext(0x12345678) == 0xb468e067u, "ARC4 MI step");
+	hex("1d3f3689d456ae104a413414a8b8fb28577e7461da", want, 21);
+	dmrArc4BurstKeystream(scratch, k5, 0x12345678, 0, got);
+	CHECK(memcmp(got, want, 21) == 0, "ARC4 keystream, superframe 0 burst A");
+	hex("980dd24993b95fa5544ebfe433651595bdd706c6d3", want, 21);
+	dmrArc4BurstKeystream(scratch, k5, dmrArc4MiNext(0x12345678), 5, got);
+	CHECK(memcmp(got, want, 21) == 0, "ARC4 keystream, superframe 1 burst F");
+
+	static const uint8_t algs[] = { DMR_AES_ALG_AES128, DMR_AES_ALG_ARC4 };
+	for (int a = 0; a < 2; a++) {
+		dmrAesState_t tx, rx;
+		dmrAesStateInit(&tx);
+		dmrAesStateInit(&rx);
+		CHECK(dmrAesSetKey(&tx, 0, algs[a], 9, key) && dmrAesSetKey(&rx, 0, algs[a], 9, key), "key set");
+		tx_over(&tx, 0x9A3C51E7);
+		for (int n = 0; n < 60; n++) {
+			uint8_t bits[AMBE_PARAM_BITS], clear[27], v[27];
+			struct dmr_crypt_pos pos = { .alg = algs[a], .key_id = 9, .mi = 0x9A3C51E7,
+						     .superframe = (uint32_t)n / 6, .voice_index = (uint8_t)(n % 6) };
+
+			for (int f = 0; f < 3; f++) {
+				for (int k = 0; k < AMBE_PARAM_BITS; k++)
+					bits[k] = (uint8_t)(((k * 5 + f + n) >> 1) & 1);
+				ambeFecEncode(bits, &clear[f * 9]);
+			}
+			memcpy(v, clear, 27);
+			CHECK(dmrAesCallHook(v, &pos, true, &tx) && memcmp(v, clear, 27) != 0, "encrypted");
+			if (n >= 12 && n < 30)
+				continue;	// lost on air: the receiver catches up
+			struct dmr_crypt_pos other = pos;
+			other.key_id = 8;
+			CHECK(!dmrAesCallHook(v, &other, false, &rx), "another key ID isn't played");
+			other = pos;
+			other.alg = DMR_AES_ALG_AES256;
+			CHECK(!dmrAesCallHook(v, &other, false, &rx), "another algorithm isn't played");
+			pos.alg &= 7;		// as some senders have it
+			CHECK(dmrAesCallHook(v, &pos, false, &rx), "short algorithm ID");
+			for (int j = 0; j < 27; j++)
+				CHECK(((v[j] ^ clear[j]) & (j % 9 >= 7 ? 0xee : 0xff)) == 0, "decrypted %d %d", n, j);
+		}
+	}
+	// From one cipher to the other on the same slot and MI: nothing of the first is left in use
+	dmrAesState_t st, fresh;
+	dmrAesStateInit(&st);
+	dmrAesStateInit(&fresh);
+	dmrAesSetKey(&fresh, 0, DMR_AES_ALG_ARC4, 9, key);
+	for (int a = 0; a < 2; a++) {
+		uint8_t v[27] = { 0 }, w[27] = { 0 };
+		struct dmr_crypt_pos pos = { .alg = algs[a], .key_id = 9, .mi = 77, .superframe = 2, .voice_index = 1 };
+
+		dmrAesSetKey(&st, 0, algs[a], 9, key);
+		CHECK(dmrAesCallHook(v, &pos, false, &st), "plays");
+		if (a == 1)
+			CHECK(dmrAesCallHook(w, &pos, false, &fresh) && memcmp(v, w, 27) == 0, "clean change of cipher");
+	}
+}
+#endif
+
 int main(void)
 {
 	test_fips197();
 	test_mi();
 	test_capture();
 	test_roundtrip();
+#if CONFIG_DMR_ARC4
+	test_other_ciphers();
+#endif
 	test_rx_errors();
 	test_tx_matches_capture();
 	test_tx_late_entry();

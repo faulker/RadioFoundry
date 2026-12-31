@@ -96,17 +96,17 @@ uint8_t sct_board_boot_result(void)
 
 // The engine has one field slot, so its users take turns: the debug link's fields (sct_board_field_io) and the
 // identity queries (sct_ident.h)
-static bool slot_take(void)
+bool sct_board_slot_take(void)
 {
 	return field_mutex != NULL && xSemaphoreTake(field_mutex, 0) == pdTRUE;
 }
 
-static void slot_give(void)
+void sct_board_slot_give(void)
 {
 	xSemaphoreGive(field_mutex);
 }
 
-static const sct_ident_slot_t ident_slot = { slot_take, slot_give };
+static const sct_ident_slot_t ident_slot = { sct_board_slot_take, sct_board_slot_give };
 
 // Out of line: the engine's poll inlined here has a large frame, which the board's hooks (own, each) would stack on
 static __attribute__((noinline, hot)) void booted_pass(void)

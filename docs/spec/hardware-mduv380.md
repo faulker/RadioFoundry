@@ -103,6 +103,10 @@ sets the column. A 5 W image on a 10 W radio, or the reverse, leaves the display
 switches the PA band filter by the backlight. The backlight dimming writes BSRR of the backlight pin's port, so on
 the 10 W radio the DMA target is GPIOC instead of GPIOD.
 
+One radio labeled MD-UV390 Plus 10 W (GPS, "MD-UV390" and date 241024 in security register 3) uses the 5 W column: the
+10 W image left its display dark, driving PD8 high over the debug link lit it, and the 5 W image lights it (2026-12-30).
+So the label doesn't settle the pins on every radio. Its PA and its output at each level are not measured.
+
 ### 3.1 P25 receive on the Plus 10 W
 
 The Plus 10 W receives every air interface profile through the HR_C6000's FM copy

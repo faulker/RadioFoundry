@@ -12,6 +12,8 @@
 #include "codeplug/codeplug_kv.h"
 #include "settings/settings.h"
 #include "storage/storage.h"
+#include "codeplug/codeplug_records.h"
+#include "codeplug/key_guard.h"
 #include "sim/sim_flash.h"
 
 static int failures;
@@ -701,6 +703,109 @@ static void test_settings_area(void)
 	CHECK(sim_flash_violations() == 0);
 }
 
+#if CONFIG_KEYS_WRITE_ONLY
+static uint32_t rd32(const uint8_t *p)
+{
+	return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+// Whether n bytes of what appear anywhere in hay
+static bool holds(const uint8_t *hay, uint32_t len, const uint8_t *what, uint32_t n)
+{
+	for (uint32_t i = 0; i + n <= len; i++) {
+		if (memcmp(hay + i, what, n) == 0) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// Write-only keys (core/codeplug/key_guard.c): no read of any address gives a key octet, the area a tool reads still
+// checks and can be edited and written back with the keys kept, a new key goes in, and a tool can't get a stored key
+// into a place it can read by renaming its record in the prepared sector
+static void test_write_only_keys(void)
+{
+	static uint8_t all[0x20000], got[STORAGE_SECTOR], edit[STORAGE_SECTOR], stored[STORAGE_SECTOR];
+	uint8_t tk[CODEPLUG_TRAFFIC_HDR + 32] = { 2, 0x25, 7, 0, 0 }, tk2[CODEPLUG_TRAFFIC_HDR + 5] = { 2, 0x21, 7, 0, 0 };
+	uint8_t secret[8], key[64], marker[4];
+
+	populate();
+	uint8_t *area = &sim_flash_data[EE + CODEPLUG_KV_ADDR];
+	for (int i = 0; i < 32; i++) {
+		tk[CODEPLUG_TRAFFIC_HDR + i] = (uint8_t)(0x41 + i * 73);
+	}
+	memcpy(tk2 + CODEPLUG_TRAFFIC_HDR, "\x91\x22\xB3\x44\xD5", 5);
+	memcpy(secret, "\xC1\x52\xE3\x74\x05\x96\x27\xB8", 8);
+	memcpy(marker, "\xD1\x62\xF3\x84", 4);
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_TRAFFIC, tk, sizeof tk) && codeplug_kv_set(CODEPLUG_KEY_SYS_KEY + 2, secret, 8) &&
+	      codeplug_kv_set_u32(CODEPLUG_KEY_ARS_SERVER, 3100222) && codeplug_kv_set(CODEPLUG_KEY_TRAFFIC + 1, tk2, sizeof tk2));
+	settings_t *sv = settings_begin();
+	memcpy(&sv->privacy_key[0], marker, 4);
+	settings_end(now);
+	CHECK(settings_flush());
+	memcpy(stored, area, STORAGE_SECTOR);
+	CHECK(holds(sim_flash_data, sizeof all, marker, 4) && holds(sim_flash_data, sizeof all, tk + 5, 32));
+
+	// Every address, at two block sizes that cut the entries and the CRC at different places
+	static const uint16_t sizes[] = { 32, 7 };
+	for (int b = 0; b < 2; b++) {
+		for (uint32_t a = 0; a < sizeof all; a += sizes[b]) {
+			uint32_t n = sizeof all - a < sizes[b] ? (uint32_t)sizeof all - a : sizes[b];
+			CHECK(read_block(1, a, (uint16_t)n, all + a));
+		}
+		CHECK(!holds(all, sizeof all, tk + 5, 4) && !holds(all, sizeof all, tk2 + 5, 4));
+		CHECK(!holds(all, sizeof all, secret, 4) && !holds(all, sizeof all, marker, 4));
+		memcpy(got, all + EE + CODEPLUG_KV_ADDR, STORAGE_SECTOR);
+		CHECK(codeplug_kv_check(got) == CODEPLUG_KV_VALID);
+	}
+	for (uint32_t a = 0; a < STORAGE_SECTOR; a += 512) {	// the EEPROM view too
+		CHECK(read_block(2, CODEPLUG_KV_ADDR + a, 512, edit + a) && memcmp(edit + a, got + a, 512) == 0);
+	}
+
+	// What was read written back whole, then only its first part: the radio's area is as it was
+	CHECK(kv_write(got, 32, 0, STORAGE_SECTOR) && memcmp(area, stored, STORAGE_SECTOR) == 0);
+	CHECK(kv_write(got, 32, 0, 64) && memcmp(area, stored, STORAGE_SECTOR) == 0);
+
+	// The tool's edit: another setting changed, the first key given a new value, the second left hidden
+	uint32_t data = got[5], len = (uint32_t)got[6] | ((uint32_t)got[7] << 8);
+	memcpy(edit, got, STORAGE_SECTOR);
+	for (uint32_t i = data; i + sizeof tk < data + len; i++) {
+		if (edit[i] == 2 && edit[i + 1] == 0x25 && edit[i + 2] == 7) {
+			memset(edit + i + CODEPLUG_TRAFFIC_HDR, 0x77, 32);
+			break;
+		}
+	}
+	uint32_t crc = storage_crc32(0, edit + data, len);
+	memcpy(edit + 8, &crc, 4);
+	CHECK(kv_write(edit, 32, 0, STORAGE_SECTOR) && codeplug_kv_check(area) == CODEPLUG_KV_VALID);
+	CHECK(codeplug_traffic_key(2, 0x25, 7, key, sizeof key) == 32 && key[0] == 0x77 && key[31] == 0x77);
+	CHECK(codeplug_traffic_key(2, 0x21, 7, key, sizeof key) == 5 && memcmp(key, tk2 + 5, 5) == 0);
+	CHECK(codeplug_system_secret(2, key, sizeof key) == 8 && memcmp(key, secret, 8) == 0);
+
+	// A prepared sector with a key's record renamed to a setting anyone can read, with the CRC made to fit: the octets
+	// it moves are the hidden ones, and under another key ID it is no key at all
+	memcpy(edit, got, STORAGE_SECTOR);
+	for (uint32_t at = data; at < data + len; at += 4u + edit[at + 2] + ((uint32_t)edit[at + 3] << 8)) {
+		uint32_t k = edit[at] | ((uint32_t)edit[at + 1] << 8);
+		if (k == CODEPLUG_KEY_TRAFFIC) {
+			edit[at] = 0x05;
+			edit[at + 1] = 0x71;
+		} else if (k == CODEPLUG_KEY_TRAFFIC + 1) {
+			edit[at + 4 + 2] = 8;	// key ID 8
+		}
+	}
+	crc = storage_crc32(0, edit + data, len);
+	memcpy(edit + 8, &crc, 4);
+	CHECK(kv_write(edit, 32, 0, STORAGE_SECTOR) && codeplug_kv_check(area) == CODEPLUG_KV_VALID);
+	CHECK(codeplug_kv_get(0x7105, key, sizeof key) == (int)sizeof tk && key_guard_hidden(key + 5, 32));
+	CHECK(codeplug_traffic_key(2, 0x21, 8, key, sizeof key) == -1 && codeplug_traffic_key(2, 0x21, 7, key, sizeof key) == -1);
+	// The debug link's flash read: neither the settings store nor the journal, the calibration as before
+	CHECK(!storage_debug_read_allowed(map.settings_addr, 16) && !storage_debug_read_allowed(map.journal_addr, 16) &&
+	      storage_debug_read_allowed(map.calibration_addr, 16));
+	CHECK(rd32(area) == CODEPLUG_KV_MAGIC && control(5, 0) && sim_flash_violations() == 0);
+}
+#endif
+
 // Requests a host shouldn't send: reads of nothing, past the image or the flash, too long for a reply, a security
 // register out of range, a data block cut short, a commit the flash fails; and a commit cut by a power loss comes
 // back whole at the next boot
@@ -803,6 +908,9 @@ int main(void)
 	test_stray_reboot();
 	test_foreign();
 	test_settings_area();
+#if CONFIG_KEYS_WRITE_ONLY
+	test_write_only_keys();
+#endif
 	sim_flash_free();
 	test_no_map();
 	printf("# cpsTest %s (%d failures)\n", failures ? "FAILED" : "PASSED", failures);

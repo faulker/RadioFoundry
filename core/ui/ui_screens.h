@@ -140,7 +140,8 @@ typedef struct {
 	bool hear_all_default;	// hear all on whenever a DMR channel is selected (Settings > Talk & listen)
 	bool message_tone;	// a tone when a message arrives (Settings > Sound)
 	bool vibrate;		// vibrate for messages, calls to us, emergencies (Settings > Sound, CONFIG_VIBRATE)
-	uint8_t updown;		// what Up / Down change on Home: 0 channel, 1 zone, 2 talk target (Settings > Keys)
+	uint8_t updown;		// what Up / Down change on Home, ui_home_nav_t (Settings > Keys)
+	uint8_t knob;		// the same for the channel knob
 	uint8_t low_batt_pct;	// warn at this battery percent, 0 = never (Settings > Power saving)
 	uint8_t volume;		// speaker volume step 0..RADIO_VOLUME_MAX of a radio without a knob (the volume screen, Settings > Sound)
 	int8_t volbar;		// the knob was turned: its step in the bar over the screen (ui_draw_volume_bar), -1 = none
@@ -157,6 +158,8 @@ typedef struct {
 } ui_state_t;
 
 const char *ui_split_word(uint8_t split);	// RPT, DIR or RVS (RADIO_SPLIT_*), the strip's word and the key's toast
+// A channel's kind by its short name; on a channel with an ARC4 key "ARC4", never AES: it is a far weaker cipher
+const char *ui_kind_name(const channel_t *ch);
 
 // Quick settings tiles. The position of each depends on the mode (information-architecture.md 5): ui_quick_kind()
 enum {

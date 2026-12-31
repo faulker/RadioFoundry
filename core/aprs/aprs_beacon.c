@@ -65,11 +65,24 @@ static bool smart_active(const aprs_beacon_cfg_t *cfg, const aprs_beacon_pos_t *
 	return cfg->smart && pos->speed_kmh != 0xFFFFu && cfg->slow_s != 0 && cfg->fast_s != 0;
 }
 
+void aprs_beacon_channel_end(aprs_beacon_t *b, const aprs_beacon_cfg_t *cfg, uint32_t now_ms)
+{
+	if (b->sent_once && now_ms - b->last_ms < min_ms(cfg)) {
+		return;
+	}
+	b->channel_end = true;
+	b->ptt_end_ms = now_ms;
+}
+
 uint8_t aprs_beacon_due(const aprs_beacon_t *b, const aprs_beacon_cfg_t *cfg, const aprs_beacon_pos_t *pos,
 			uint32_t now_ms)
 {
 	if (b->manual && (b->manual_ms == 0 || now_ms - b->manual_ms >= APRS_MANUAL_FLOOR_S * 1000u)) {
 		return APRS_WHY_MANUAL;
+	}
+	if (b->channel_end && pos->valid && now_ms - b->ptt_end_ms >= PTT_SETTLE_MS &&
+	    now_ms - b->ptt_end_ms < APRS_CHANNEL_WAIT_MS) {
+		return APRS_WHY_CHANNEL;
 	}
 	if (!cfg->auto_on || !pos->valid) {
 		return APRS_WHY_NONE;
@@ -112,6 +125,7 @@ void aprs_beacon_sent(aprs_beacon_t *b, uint8_t why, const aprs_beacon_pos_t *po
 	b->sent_once = true;
 	b->boot_pending = false;
 	b->ptt_end = false;
+	b->channel_end = false;
 	b->last_ms = now_ms;
 	if (pos != NULL && pos->valid) {
 		b->have_last_pos = true;

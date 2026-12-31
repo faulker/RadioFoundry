@@ -141,7 +141,7 @@ Contacts, Recent and Messages are the "people" side, Zones, Channels and Tools t
 
 | Key | DMR channel | FM channel |
 |---|---|---|
-| 1 | Power (each press cycles levels) | Power |
+| 1 | Power (each press cycles levels: all of them up to four, else lowest, default, highest) | Power |
 | 2 | Timeslot 1/2 | Squelch level |
 | 3 | Color code | Tone (CTCSS/DCS, RX and TX) |
 | 4 | To VFO (copy the channel to the VFO and open it) | To VFO |
@@ -176,8 +176,8 @@ Settings has a search field on top (T9). Groups, in this order:
 | **Privacy** | Basic Privacy keys (per channel and per contact), lock behavior (auto-lock, what stays active when locked: PTT, side keys), PIN for settings |
 | **Location** | GPS on/off, position format, send position (UDT, LRRP, APRS) and interval, reply to position requests |
 | **Connections** | Hotspot defaults, USB network (at power-on, control station: PC answers data, link address; TFTP codeplug write), single frequency repeater role, ARS registration, radio check auto-reply, call alert answer, message format |
-| **Power** | Battery saver, auto power off, low-battery warning level, power level defaults |
-| **Keys** | Programmable key functions (short and long), long-press time, key repeat, Up/Down on Home (channel / zone / talk target), speed dial slots |
+| **Power** | Battery saver, auto power off, low-battery warning level, battery level and voltage, power level defaults |
+| **Keys** | Programmable key functions (short and long), long-press time, key repeat, Up/Down on Home and Knob on Home (channel / zone / talk target / squelch / power level / nothing), speed dial slots |
 | **My radio** | DMR ID, callsign, name, talker alias text, radio name, region/band limits, time and date |
 | **Advanced** | Calibration view, codeplug info, firmware info, frequency trim, factory reset (confirmed, P7), diagnostics, crash log (send the report, its target, Off/Ask/Auto after a crash) |
 

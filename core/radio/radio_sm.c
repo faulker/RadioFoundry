@@ -151,10 +151,20 @@ static inline bool air_mode(uint8_t mode)
 }
 // What a scan stop hears of an air mode's call (air_heard)
 enum { AIR_HEARD_NONE, AIR_HEARD_PENDING, AIR_HEARD_PLAYED, AIR_HEARD_OTHER };
-#if CONFIG_AIR_RAW
-#define BENCH_HELD(sm)		((sm)->air_bench)	// the debug link's air interface bench has the modem
+#if CONFIG_BANDSCOPE
+#include "radio/bandscope.h"
+#define SCOPE_ON()		(bandscope.running)	// the bandscope has the receiver
+static void scope_leave(radio_sm_t *sm, uint32_t now_ms);
 #else
-#define BENCH_HELD(sm)		false
+#define SCOPE_ON()		false
+#endif
+#if CONFIG_NEARBY
+#include "radio/nearby.h"
+#endif
+#if CONFIG_AIR_RAW
+#define BENCH_HELD(sm)		((sm)->air_bench || SCOPE_ON())	// the debug link's air interface bench has the modem
+#else
+#define BENCH_HELD(sm)		SCOPE_ON()
 #endif
 
 static const uint32_t vfo_start_hz[] = { 146520000, 145500000, 446000000, 433500000 };
@@ -866,7 +876,11 @@ static void outputs(radio_sm_t *sm)
 {
 	bool tx = sm->view.state == RS_TX;
 	bool fm = fm_hears(sm);
+	fm = fm && !SCOPE_ON();		// the receiver isn't on the channel
 	bool open = !tx && fm && (sm->view.monitor || sm->view.state == RS_RX || (sm->view.state == RS_TX_DENIED && sm->deny_rx));
+#if CONFIG_BANDSCOPE
+	open = open || (SCOPE_ON() && bandscope.listening);
+#endif
 	bool green = open;
 	bool digital_rx = false;
 #if CONFIG_P25
@@ -1394,10 +1408,52 @@ static void set_zone(radio_sm_t *sm, uint16_t index, const zone_t *z)
 		sm->zone = *z;
 	}
 	sm->zone.name[CODEPLUG_NAME_LEN] = '\0';
+	sm->view.list = RADIO_LIST_NONE;
 	sm->view.zone_index = index;
 	sm->view.zone_size = sm->zone.count;
 	memcpy(sm->view.zone_name, sm->zone.name, sizeof(sm->view.zone_name));
 }
+
+#if CONFIG_NEARBY
+// The nearby scan's list becomes the zone (sm->zone alone: view.zone_index stays the codeplug's, to go back to). In a
+// scan, the channels skipped so far stay skipped and the sweep starts at the nearest again
+static void nearby_take(radio_sm_t *sm)
+{
+	const nearby_list_t *l = nearby_list();
+	uint8_t skip[(NEARBY_MAX + 7u) / 8u] = { 0 }, skipped = 0;
+	for (uint8_t i = 0; sm->view.list == RADIO_LIST_NEARBY && i < l->count; i++) {
+		for (uint16_t k = 0; k < sm->zone.count; k++) {
+			if (sm->zone.channels[k] == l->channel[i] && scan_pos_skipped(&sm->scan, k)) {
+				skip[i / 8u] |= (uint8_t)(1u << (i % 8u));
+				skipped++;
+			}
+		}
+	}
+	memset(sm->scan.skip, 0, sizeof sm->scan.skip);
+	memcpy(sm->scan.skip, skip, sizeof skip);
+	sm->scan.skipped = skipped;
+	sm->scan.origin_pos = 0;
+	sm->scan.sweep_pos = (uint16_t)(l->count - 1u);	// the next stop wraps to the nearest
+	sm->zone.count = l->count;
+	memcpy(sm->zone.channels, l->channel, l->count * sizeof l->channel[0]);
+	sm->view.zone_size = l->count;
+	sm->view.zone_pos = 0;
+	sm->nearby_serial = nearby_serial();
+	sm->view.list = RADIO_LIST_NEARBY;
+}
+#endif
+
+#if CONFIG_NEARBY || CONFIG_SCAN_LISTS
+// Back to the codeplug's zone, where a request names a position in it
+static void list_leave(radio_sm_t *sm)
+{
+	if (sm->view.list && codeplug_zone(sm->view.zone_index, &sm->zone)) {
+		set_zone(sm, sm->view.zone_index, &sm->zone);
+	}
+}
+#else
+static void list_leave(radio_sm_t *sm) { (void)sm; }
+#endif
 
 #if CONFIG_DMR_TRUNK
 static bool t3_channel(radio_sm_t *sm, uint16_t number, const channel_t *ch);
@@ -1463,6 +1519,11 @@ static void set_channel(radio_sm_t *sm, uint16_t pos, const channel_t *ch)
 	sm->view.vfo = false;
 	sm->view.zone_pos = pos;
 	sm->view.channel_number = sm->zone.channels[pos];
+#if CONFIG_NEARBY
+	if (sm->view.list == RADIO_LIST_NEARBY && nearby_list()->channel[pos % NEARBY_MAX] == sm->zone.channels[pos]) {
+		nearby_name(nearby_list()->meters[pos % NEARBY_MAX], sm->view.zone_name);
+	}
+#endif
 #if CONFIG_YSF
 	ysf_channel(sm);
 #endif
@@ -5043,11 +5104,17 @@ static bool scan_listens(const channel_t *ch, uint16_t number)
 	return true;
 }
 
+// The channel's own skip flag. A scan list goes over it: its channels were picked one by one
+static bool scan_left_out(const radio_sm_t *sm, const channel_t *ch)
+{
+	return ch->scan_skip && sm->view.list != RADIO_LIST_SCAN;
+}
+
 static bool scan_usable(uint16_t pos, void *ctx)
 {
 	const radio_sm_t *sm = ctx;
 	channel_t ch;
-	return pos < sm->zone.count && channel_read(sm->zone.channels[pos], &ch) && !ch.scan_skip &&
+	return pos < sm->zone.count && channel_read(sm->zone.channels[pos], &ch) && !scan_left_out(sm, &ch) &&
 	       scan_listens(&ch, sm->zone.channels[pos]);
 }
 
@@ -5465,7 +5532,7 @@ static int scan_twin_pos(const radio_sm_t *sm, uint16_t fm, uint16_t from)
 	for (uint16_t pos = from; pos < sm->zone.count; pos++) {
 		channel_t ch;
 		if (pos == fm || scan_pos_skipped(&sm->scan, pos) || !channel_read(sm->zone.channels[pos], &ch) ||
-		    ch.scan_skip || ch.rx_hz != sm->view.ch.rx_hz || !scan_listens(&ch, sm->zone.channels[pos])) {
+		    scan_left_out(sm, &ch) || ch.rx_hz != sm->view.ch.rx_hz || !scan_listens(&ch, sm->zone.channels[pos])) {
 			continue;
 		}
 		if ((CONFIG_DMR && ch.mode == RADIO_MODE_DMR) || air_mode(ch.mode)) {
@@ -5550,6 +5617,11 @@ static bool scan_step(radio_sm_t *sm, uint32_t now_ms)
 		vfo_set_hz(sm, hz);
 		tune(sm, now_ms);
 	} else {
+#if CONFIG_NEARBY
+		if (sm->view.list == RADIO_LIST_NEARBY && sm->nearby_serial != nearby_serial()) {
+			nearby_take(sm);	// we have moved: the channels closest now
+		}
+#endif
 		int pos = scan_next_pos(sc, sm->zone.count, scan_usable, sm);
 		channel_t ch;
 		if (pos < 0 || !channel_read(sm->zone.channels[pos], &ch)) {
@@ -5577,7 +5649,7 @@ static void scan_config(const radio_sm_t *sm, uint8_t kind, scan_cfg_t *cfg)
 	cfg->hold_ms = (uint16_t)(sm->set.scan_hold_s * 1000u);
 	cfg->delay_ms = sm->set.scan_delay_ms;
 	cfg->resume = sm->set.scan_resume;
-	cfg->priority = sm->set.scan_priority;
+	cfg->priority = sm->set.scan_priority && !sm->view.list;	// its first channel isn't one the user started on
 	if (kind == SCAN_DUAL && cfg->resume == SCAN_RESUME_STOP) {
 		cfg->resume = SCAN_RESUME_CARRIER;	// a signal holds dual watch; it doesn't end it
 	}
@@ -5652,6 +5724,9 @@ static void scan_start(radio_sm_t *sm, uint8_t kind, uint32_t lo_hz, uint32_t hi
 static void dual_start(radio_sm_t *sm, const radio_dual_ref_t ref[2], uint8_t sel, uint32_t now_ms)
 {
 	scan_t *sc = &sm->scan;
+	if (sm->view.list) {
+		return;		// a watched channel is a position in a codeplug zone, and this one isn't
+	}
 	if (sel > 1 || dual_same(&ref[0], &ref[1]) || !dual_ok(sm, &ref[0]) || !dual_ok(sm, &ref[1])) {
 		return;
 	}
@@ -6064,11 +6139,68 @@ static void scan_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms
 		scan_stop_asked(sm, true, now_ms);
 		break;
 	case RSCAN_ZONE:
+#if CONFIG_NEARBY || CONFIG_SCAN_LISTS
+		if (sm->view.list) {	// the codeplug's zone, from its first channel, not the list on show
+			channel_t ch;
+			uint16_t pos;
+			scan_stop_asked(sm, false, now_ms);
+			list_leave(sm);
+			if (sm->view.list || !find_channel(&sm->zone, 0, 1, &pos, &ch)) {
+				break;
+			}
+			set_channel(sm, pos, &ch);
+			tune(sm, now_ms);
+		}
+#endif
 		scan_start(sm, SCAN_ZONE, 0, 0, now_ms);
 		break;
 	case RSCAN_VFO:
 		scan_start(sm, SCAN_VFO, 0, 0, now_ms);
 		break;
+#if CONFIG_NEARBY
+	case RSCAN_NEARBY: {
+		channel_t ch;
+		uint16_t pos;
+		if (SCOPE_ON() || nearby_list()->count == 0) {
+			break;
+		}
+		scan_stop_asked(sm, false, now_ms);
+		sm->view.list = RADIO_LIST_NONE;	// a new scan: nothing skipped yet
+		nearby_take(sm);
+		if (!find_channel(&sm->zone, 0, 1, &pos, &ch)) {
+			list_leave(sm);	// every one of them deleted since the list was built
+			break;
+		}
+		sm->have_channels = true;
+		set_channel(sm, pos, &ch);
+		tune(sm, now_ms);
+		scan_start(sm, SCAN_ZONE, 0, 0, now_ms);
+		break;
+	}
+#endif
+#if CONFIG_SCAN_LISTS
+	case RSCAN_LIST: {	// arg2: the list's slot
+		channel_t ch;
+		uint16_t pos;
+		if (SCOPE_ON()) {
+			break;
+		}
+		scan_stop_asked(sm, false, now_ms);
+		if (!codeplug_scan_list((uint8_t)req->arg2, &sm->zone) || sm->zone.count < 2 ||
+		    !find_channel(&sm->zone, 0, 1, &pos, &ch)) {
+			sm->view.list = RADIO_LIST_SCAN;	// sm->zone is overwritten: read the real one again
+			list_leave(sm);
+			break;
+		}
+		set_zone(sm, sm->view.zone_index, &sm->zone);
+		sm->view.list = RADIO_LIST_SCAN;
+		sm->have_channels = true;
+		set_channel(sm, pos, &ch);
+		tune(sm, now_ms);
+		scan_start(sm, SCAN_ZONE, 0, 0, now_ms);
+		break;
+	}
+#endif
 	case RSCAN_DUAL: {
 		// The current channel (selected) and position arg2 of the current zone
 		radio_dual_ref_t ref[2] = {
@@ -6151,7 +6283,8 @@ static void roam_publish(radio_sm_t *sm, uint32_t now_ms)
 	radio_roam_detail_t *d = &radio_roamd;
 	bool on = r->state != ROAM_OFF;
 	int16_t avg = on ? roam_signal(r, now_ms) : 0;
-	bool zone_on = !sm->view.vfo && sm->have_channels && roam_zone_flag(sm, sm->view.zone_index);
+	bool zone_on = !sm->view.vfo && sm->have_channels && roam_zone_flag(sm, sm->view.zone_index) &&
+		       !sm->view.list;
 	bool weak = avg != 0 && avg < sm->set.roam_rssi_dbm;
 	uint8_t sites = on ? r->count : 0;
 	uint8_t visit = roam_searching(r) ? r->visit : 0xFF;
@@ -6216,7 +6349,7 @@ static void roam_rebuild(radio_sm_t *sm, uint32_t now_ms, bool user)
 	sm->roam_dirty = false;
 	sm->roam_zone = sm->view.zone_index;
 	sm->roam_channel = sm->view.vfo ? 0 : sm->view.channel_number;
-	if (sm->view.vfo || !sm->have_channels || !roam_zone_flag(sm, sm->view.zone_index) ||
+	if (sm->view.vfo || !sm->have_channels || sm->view.list || !roam_zone_flag(sm, sm->view.zone_index) ||
 	    !channel_read(sm->view.channel_number, &here) || !roam_repeater(&here)) {
 		roam_set_sites(&sm->roam, sites, 0, -1, -1, now_ms);
 		roam_publish(sm, now_ms);
@@ -6739,7 +6872,10 @@ static void aprs_poll(radio_sm_t *sm, uint32_t now_ms)
 	tx_now = tx_now && sm->aprs_phase == APRS_RF_OFF;
 #endif
 	if (sm->aprs_was_tx && !tx_now) {
-		aprs_ptt_end(now_ms);
+		aprs_ptt_end(sm->aprs_ch_tx, now_ms);
+	}
+	if (tx_now) {
+		sm->aprs_ch_tx = sm->view.ch.aprs != 0;
 	}
 	sm->aprs_was_tx = tx_now;
 	aprs_radio_t r;
@@ -7762,6 +7898,11 @@ static void ptt_down(radio_sm_t *sm, uint32_t now_ms)
 		deny(sm, TXDENY_HOTSPOT);	// the host link transmits for the hotspot; PTT does nothing until it ends
 		return;
 	}
+#if CONFIG_BANDSCOPE
+	if (SCOPE_ON()) {
+		scope_leave(sm, now_ms);	// a transmission the radio starts by itself (an emergency)
+	}
+#endif
 #if CONFIG_AIR_RAW
 	if (sm->air_bench) {
 		deny(sm, TXDENY_BENCH);	// the air interface bench transmits; PTT does nothing until it ends
@@ -8287,11 +8428,9 @@ static void hotspot_enter(radio_sm_t *sm, uint32_t rx_hz, uint32_t now_ms)
 	if (sm->hotspot || board.dmr == NULL || sm->ptt || sm->view.state == RS_TX || keyed || sm->dmr_killed) {
 		return;		// refused for now: the hotspot asks again
 	}
-#if CONFIG_AIR_RAW
-	if (sm->air_bench) {
-		return;		// the air interface bench has the modem
+	if (BENCH_HELD(sm)) {
+		return;		// the air interface bench or the bandscope has the modem
 	}
-#endif
 #if CONFIG_SFR
 	cw_cancel(sm);
 #endif
@@ -8729,7 +8868,8 @@ static void persist(radio_sm_t *sm, uint32_t now_ms)
 	st->vfo = vfo;
 	// Zones moved and not followed yet: the indexes here are the old ones, and the zone write saved the new ones
 	// (zone_settle.c). Checked under the settings lock, so a write can't come between
-	if (z != NULL && !ZONES_MOVED(sm)) {
+	// A scan's own list isn't a zone of the codeplug: power up where the user was before it
+	if (z != NULL && !ZONES_MOVED(sm) && !sm->view.list) {
 		st->zone_index = zone;
 		st->zone_pos = pos;
 		st->channel = pos < z->count ? z->channels[pos] : 0;
@@ -9751,6 +9891,9 @@ static void vfo_step_request(radio_sm_t *sm, const radio_req_t *req, bool busy, 
 static void zone_pos_request(radio_sm_t *sm, const radio_req_t *req, bool busy, uint32_t now_ms)
 {
 	channel_t ch;
+	if (!busy) {
+		list_leave(sm);
+	}
 	if (busy || !sm->have_channels || req->arg < 0 || req->arg >= sm->zone.count) {
 		return;
 	}
@@ -10417,6 +10560,141 @@ static void bench_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_m
 }
 #endif
 
+#if CONFIG_BANDSCOPE
+static void scope_tune(uint32_t hz, uint32_t now_ms)
+{
+	static const subtone_t none = { TONE_NONE, 0 };
+	if (board_in_band(hz, false)) {
+		board.radio->rx(hz, BANDSCOPE_WIDE(bandscope.width_hz) ? RADIO_BW_25K : RADIO_BW_12K5, &none);
+	}
+	bandscope.tuned_ms = now_ms;
+}
+
+// The receiver leaves the channel for the sweep, in FM, the speaker closed. The channel and the VFO stay as they are and
+// tune() brings them back. Refused while the radio is doing something with the transmitter or for a host
+static void scope_enter(radio_sm_t *sm, uint32_t center_hz, uint32_t width_hz, uint32_t now_ms)
+{
+	bool keyed = false;
+#if CONFIG_DMR
+	keyed = sm->dmr_keyed;
+#endif
+	if (BENCH_HELD(sm) || sm->hotspot || sm->ptt || sm->view.state == RS_TX || keyed) {
+		return;
+	}
+#if CONFIG_SFR
+	cw_cancel(sm);
+#endif
+	scan_stop(sm, false, now_ms);
+	end_reception(sm, now_ms);
+	sm->view.state = RS_IDLE;
+	outputs(sm);
+#if CONFIG_APRS_RX
+	if (aprs_rx_listening()) {
+		aprs_rx_release();
+	}
+#endif
+#if CONFIG_BCAST_FM
+	bcast_power(sm, false);
+	sm->view.bcast = sm->view.bcast_fault = false;
+#endif
+#if CONFIG_BATTERY_SAVE
+	if (sm->save_asleep) {
+		board.radio->rx_sleep(false);
+	}
+	sm->save_on = sm->save_asleep = false;
+	sm->view.rx_sleeping = false;
+#endif
+	if (sm->board_mode == RADIO_MODE_DMR) {
+		dmr_end(sm);	// the call stack and the air modes let go of the modem
+	}
+	if (sm->board_mode != RADIO_MODE_FM) {
+		sm->board_mode = RADIO_MODE_FM;
+		board.radio->set_mode(RADIO_MODE_FM);
+	}
+	sm->view.monitor = sm->monitor_latch = false;
+	bandscope_begin(center_hz, width_hz, now_ms);
+	bandscope.listening = false;
+	bandscope.running = true;
+	scope_tune(bandscope_hz(0, 0), now_ms);
+	changed(sm);
+}
+
+static void scope_leave(radio_sm_t *sm, uint32_t now_ms)
+{
+	bandscope.listening = false;
+	outputs(sm);		// the speaker closes before the receiver moves
+	bandscope.running = false;
+	tune(sm, now_ms);	// the channel again: DMR or an air mode takes the modem back
+}
+
+// A request while the scope runs. True: the scope used it. The Monitor keys listen at the cursor; PTT only closes the
+// scope, as what it would transmit on isn't what the screen shows. Others go on: those that retune find the radio busy
+static bool scope_took(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
+{
+	switch (req->type) {
+	case RREQ_BANDSCOPE:
+		if (req->arg == 0) {
+			scope_leave(sm, now_ms);
+			return true;
+		}
+		bandscope.listening = false;
+		outputs(sm);
+		bandscope_begin((uint32_t)req->arg, req->arg2, now_ms);
+		scope_tune(bandscope_hz(0, 0), now_ms);
+		return true;
+	case RREQ_MONITOR: {
+		bool on = (req->arg == 1 || req->arg == 3) && bandscope.cursor_hz != 0;
+		if (on == bandscope.listening) {
+			return true;
+		}
+		if (on) {
+			bandscope.listen_hz = bandscope.cursor_hz;
+			scope_tune(bandscope.listen_hz, now_ms);
+			bandscope.listening = true;
+			outputs(sm);
+		} else {
+			bandscope.listening = false;
+			outputs(sm);
+			scope_tune(bandscope_hz(bandscope.bin, bandscope.point), now_ms);
+		}
+		return true;
+	}
+	case RREQ_PTT:
+		if (req->arg != 0) {
+			scope_leave(sm, now_ms);
+		}
+		return true;
+	case RREQ_HS_ENTER:
+		scope_leave(sm, now_ms);
+		return false;
+	default:
+		return false;
+	}
+}
+
+// Every RADIO_TICK_MS: the point's reading once it has settled, then the next one's tuning
+static void scope_tick(uint32_t now_ms)
+{
+	if (bandscope.listening) {
+		if (bandscope.cursor_hz != bandscope.listen_hz) {
+			bandscope.listen_hz = bandscope.cursor_hz;
+			scope_tune(bandscope.listen_hz, now_ms);
+		}
+		return;
+	}
+	if (now_ms - bandscope.tuned_ms <
+	    (BANDSCOPE_WIDE(bandscope.width_hz) ? BANDSCOPE_SETTLE_WIDE_MS : BANDSCOPE_SETTLE_MS)) {
+		return;
+	}
+	radio_status_t st = { .rssi_dbm = BANDSCOPE_LEVEL_0 };
+	if (board_in_band(bandscope_hz(bandscope.bin, bandscope.point), false)) {
+		board.radio->status(&st);
+	}
+	bandscope_put(st.rssi_dbm, now_ms);
+	scope_tune(bandscope_hz(bandscope.bin, bandscope.point), now_ms);
+}
+#endif
+
 void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 {
 	sm->led_now = now_ms;
@@ -10425,8 +10703,11 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 		aprs_rf_abort(sm, now_ms);	// the user does something: an APRS transmission gives way
 	}
 	bool busy = sm->view.state == RS_TX || sm->hotspot;	// no retuning while transmitting or a hotspot
-#if CONFIG_AIR_RAW
-	busy = busy || sm->air_bench;				// ... or while the air interface bench has the modem
+	busy = busy || BENCH_HELD(sm);		// ... or while the air interface bench has the modem, or the bandscope
+#if CONFIG_BANDSCOPE
+	if (SCOPE_ON() && scope_took(sm, req, now_ms)) {
+		return;
+	}
 #endif
 	if ((flags & RQ_ALERT) == 0) {
 		activity(sm, now_ms);
@@ -10596,6 +10877,13 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 #if CONFIG_AIR_RAW
 	case RREQ_AIR_BENCH:
 	case RREQ_AIR_TX: bench_request(sm, req, now_ms); break;
+#endif
+#if CONFIG_BANDSCOPE
+	case RREQ_BANDSCOPE:
+		if (req->arg != 0) {
+			scope_enter(sm, (uint32_t)req->arg, req->arg2, now_ms);
+		}
+		break;
 #endif
 	default:
 		break;
@@ -11118,6 +11406,12 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 			tune(sm, now_ms);
 		}
 	}
+#if CONFIG_BANDSCOPE
+	if (SCOPE_ON()) {
+		outputs(sm);
+		return;		// the sweep reads the receiver itself (scope_tick)
+	}
+#endif
 #if CONFIG_BATTERY_SAVE
 	if (save_poll(sm, now_ms)) {
 		outputs(sm);
@@ -11431,6 +11725,11 @@ static void t3_kv_retry(radio_sm_t *sm)
 void radio_sm_tick(radio_sm_t *sm, uint32_t now_ms)
 {
 	sm->led_now = now_ms;
+#if CONFIG_BANDSCOPE
+	if (SCOPE_ON()) {
+		scope_tick(now_ms);
+	}
+#endif
 	uint8_t would = tx_check(sm);
 	if (would != sm->view.tx_check) {
 		sm->view.tx_check = would;

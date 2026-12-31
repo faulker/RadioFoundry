@@ -33,6 +33,15 @@
 
 static int fails, flows_run;
 
+// Tools > Scan starts the zone's scan, or opens the Scan menu with the zone first
+#if CONFIG_SCAN_LISTS
+#define SCAN_GO		"ok 6 1 ok"
+#define SCAN_MENU	1
+#else
+#define SCAN_GO		"ok 6 1"
+#define SCAN_MENU	0
+#endif
+
 typedef struct {
 	const char *name;
 	const char *setup;	// not counted
@@ -82,11 +91,11 @@ static const flow_t flows[] = {
 	  "screen=satellite hides=Below_horizon", 13, false },
 	{ "Satellite detail says dual watch keeps tracking off", "dldual:5 wait:3000", "ok 6 9 ok",
 	  "screen=satellite sattracking=0 shows=Dual_watch_on hides=Scan_on", 13, false },
-	{ "Satellite detail says a scan keeps tracking off", "ok 6 1 wait:3000", "ok 6 9 ok",
+	{ "Satellite detail says a scan keeps tracking off", SCAN_GO " wait:3000", "ok 6 9 ok",
 	  "screen=satellite sattracking=0 shows=Scan_on hides=Dual_watch_on", 13, false },
 	{ "Satellite detail drops the reason when dual watch ends", "dldual:5 wait:3000 ok 6 9 ok", "dlstop wait:5000",
 	  "screen=satellite sattracking=0 shows=Off hides=Dual_watch_on", 0, false },
-	{ "Satellite detail drops the reason when the scan ends", "ok 6 1 wait:3000 ok 6 9 ok", "scankey wait:5000",
+	{ "Satellite detail drops the reason when the scan ends", SCAN_GO " wait:3000 ok 6 9 ok", "scankey wait:5000",
 	  "screen=satellite sattracking=0 shows=Off hides=Scan_on", 1, false },
 	{ "Satellite detail names the scan that replaced dual watch", "dldual:5 wait:3000 ok 6 9 ok", "scankey wait:5000",
 	  "screen=satellite sattracking=0 shows=Scan_on hides=Dual_watch_on", 1, false },
@@ -315,15 +324,25 @@ static const flow_t flows[] = {
 	  "shows=RX-only_system:_no_TX shows=Pick_another_channel hides=Release_PTT", 0, false },
 #endif
 #if CONFIG_CHANNEL_EDIT && CONFIG_DMR_AES
+	// With ARC4 and AES-128 built the row names the cipher, and an ARC4 channel is never called AES
+#if CONFIG_DMR_ARC4
+#define AES_ROW_1 "shows=AES-256_3/0"
+#define AES_ROW_2 "shows=ARC4_3/7"
+	{ "ARC4 channel: its mode", "aeskeys ok 5 ok down down down down down down down ok ok", "up up up up up",
+	  "focus=Mode shows=ARC4 hides=AES", 5, false },
+#else
+#define AES_ROW_1 "shows=3/0"
+#define AES_ROW_2 "shows=3/7"
+#endif
 	// The AES key row (dmr-voice.md 5.1): shown on a DMR channel once the codeplug holds AES keys; OK steps through
 	// them (system / key ID) and None, Save keeps the choice
 	{ "AES key row: hidden without keys", "", "ok 5 ok", "screen=channel hides=AES_key", 3, false },
 	{ "AES key row: none set", "aeskeys", "ok 5 ok down down down down down down down",
 	  "screen=channel focus=AES_key shows=None", 10, false },
 	{ "AES key row: steps the keys", "aeskeys ok 5 ok down down down down down down down", "ok",
-	  "focus=AES_key shows=3/0", 1, false },
+	  "focus=AES_key " AES_ROW_1, 1, false },
 	{ "AES key row: the next key", "aeskeys ok 5 ok down down down down down down down", "ok ok",
-	  "focus=AES_key shows=3/7", 2, false },
+	  "focus=AES_key " AES_ROW_2, 2, false },
 	{ "AES key row: back to none", "aeskeys ok 5 ok down down down down down down down", "ok ok ok",
 	  "focus=AES_key shows=None", 3, false },
 	{ "AES key row: saved with the channel", "aeskeys ok 5 ok down down down down down down down ok", "long:ok",
@@ -430,7 +449,7 @@ static const flow_t flows[] = {
 	{ "1 FOTA: verifying", "fota:100", "fota:verify", "toast=Verifying_update", 0, false },
 	{ "1 FOTA: the restart to install", "fota:verify", "fota:install", "toast=Restarting_to_install", 0, false },
 	{ "1 FOTA: a transfer that stops", "fota:42", "wait:3000", "toast=none", 0, false },
-	{ "1 USB network: SCAN wins the strip's word", "usbnet:on", "ok 6 1", "scanning=1 shows=SCAN hides=IP", 3, false },
+	{ "1 USB network: SCAN wins the strip's word", "usbnet:on", SCAN_GO, "scanning=1 shows=SCAN hides=IP", 3 + SCAN_MENU, false },
 	{ "1 USB network from Tools: IP", "", "ok 6 4 ok", "usbnet=1 shows=IP", 4, false },
 	{ "2 zone 2 positions away", "", "ok 4 down down ok", "zone=2 screen=home", 5, false },
 	{ "2 zone list names the zone chosen", "", "ok 4 down down ok", "zone=2 toast=Zone:_Hotspots", 5, false },
@@ -489,8 +508,10 @@ static const flow_t flows[] = {
 	{ "8 message refused on an encrypted channel", "datadeny:none,data_encrypted " CALLER, "ctx 3",
 	  "screen=actions toast=Encrypted_channels_can't_send_text", 2, false },
 	{ "9 power one step", "", "quick 1 back", "power=8 screen=home", 3, false },
-	{ "9 power default=0 uses 2nd", "powercfg:4,0 power:0",
-	  "quick 1 expect:power=1 1 expect:power=3 1 back", "power=0 screen=home", 5, false },
+	{ "9 power default=0 uses 2nd", "powercfg:5,0 power:0",
+	  "quick 1 expect:power=1 1 expect:power=4 1 back", "power=0 screen=home", 5, false },
+	{ "9 power count=4 steps every level", "powercfg:4,0 power:0",
+	  "quick 1 expect:power=1 1 expect:power=2 1 expect:power=3 1 back", "power=0 screen=home", 6, false },
 	{ "9 power default=hi uses 2nd", "powercfg:3,2 power:0",
 	  "quick 1 expect:power=1 1 expect:power=2 1 back", "power=0 screen=home", 5, false },
 	{ "9 power count=2 stays 2 steps", "powercfg:2,0 power:0",
@@ -519,9 +540,9 @@ static const flow_t flows[] = {
 #if CONFIG_DMR && CONFIG_DMR_PRIVACY
 	{ "10 privacy", "", "quick 6 back", "privacy=1 screen=home", 3, false },
 #endif
-	{ "11 scan start (Tools > Scan)", "", "ok 6 1", "scanning=1", 3, false },
-	{ "11 nuisance skip", "ok 6 1", "ctx 1", "pos=4 scanning=1", 2, false },
-	{ "11 scan stop", "ok 6 1", "back", "scanning=0", 1, false },
+	{ "11 scan start (Tools > Scan)", "", SCAN_GO, "scanning=1", 3 + SCAN_MENU, false },
+	{ "11 nuisance skip", SCAN_GO, "ctx 1", "pos=4 scanning=1", 2, false },
+	{ "11 scan stop", SCAN_GO, "back", "scanning=0", 1, false },
 	// Dual watch (docs/ux/dual-watch.md): on in a few presses, PTT on the selected channel, the other one press away
 	{ "11 dual watch: start, B the next channel", "", "quick 7", "dual=1 sel=A pos=3 bpos=4 screen=home", 2, false },
 	{ "11 dual watch: start, then B by number", "", "quick 7 ctx 3 5 ok", "dual=1 sel=A pos=3 bpos=5 screen=home", 6, false },
@@ -553,7 +574,7 @@ static const flow_t flows[] = {
 	{ "11 dual watch, two receivers: talk on B", "receivers:2 quick 7 ctx 3 5 ok rxb:9997777,3100,g wait:300 rxbend",
 	  "ctx 1", "dual=1 sel=B last=B uipos=5", 2, false },
 	{ "11 dual watch: long SK2", "quick 7 ctx 3 5 ok back back", "long:user2", "dual=1 sel=A bpos=5", 1, false },
-	{ "11 dual watch: Tools > Scan, a zone scan instead", "quick 7 ctx 3 5 ok", "ok 6 1", "dual=0 scanning=1", 3, false },
+	{ "11 dual watch: Tools > Scan, a zone scan instead", "quick 7 ctx 3 5 ok", SCAN_GO, "dual=0 scanning=1", 3 + SCAN_MENU, false },
 	{ "11 dual watch: the last B after power off", "quick 7 ctx 3 5 ok back back reboot", "quick 7", "dual=1 sel=A bpos=5",
 	  2, false },
 	// Each pane names its own mode (the strip names the selected one's), every mode the build runs: a VFO pane says
@@ -949,6 +970,13 @@ static const flow_t flows[] = {
 	  "toast=Saved_channel_3 writes=1 hides=FM shows=146.520", 11, true },
 	{ "E a name to save", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick", "ok long:ok",
 	  "toast=Give_it_a_name writes=0", 2, false },
+#if CONFIG_APRS_AFSK
+	// Our position after each PTT on this channel: the row above Zones
+	{ "E APRS after PTT", "ok 5 ok", "up up up up" CE_SHARE_UP " ok", "screen=channel focus=APRS_after_PTT shows=On",
+	  5 + CE_SHARE_PRESS, false },
+	{ "E APRS after PTT, saved", "ok 5 ok up up up up" CE_SHARE_UP " ok", "long:ok", "toast=Saved_channel_3 writes=1", 1,
+	  true },
+#endif
 	{ "E nothing changed to save", "ok 5 ok", "long:ok", "toast=No_changes writes=0", 1, false },
 	{ "E go to it asks for a save first", "ok 5 ok down down ok", "up up up up up" CE_SHARE_UP " ok",
 	  "toast=Save_first screen=channel",
@@ -1288,8 +1316,8 @@ static const flow_t flows[] = {
 	  9, false },
 	{ "S VFO DMR: the mode stays across a channel", "ok 4 up ok quick 4 back ok 4 ok", "ok 4 up ok", "mode=dmr vfo=1", 4,
 	  false },
-	{ "S scan in the VFO: the band", "ok 4 up ok", "ok 6 1", "toast=Scanning_the_band scanning=1", 3, false },
-	{ "S scan on a channel: the zone", "", "ok 6 1", "toast=Scanning_this_zone scanning=1", 3, false },
+	{ "S scan in the VFO: the band", "ok 4 up ok", SCAN_GO, "toast=Scanning_the_band scanning=1", 3 + SCAN_MENU, false },
+	{ "S scan on a channel: the zone", "", SCAN_GO, "toast=Scanning_this_zone scanning=1", 3 + SCAN_MENU, false },
 	{ "S USB network on", "", "ok 6 4 ok", "usbnet=1 toast=USB_is_a_network screen=home", 4, false },
 	{ "S USB network off", "ok 6 4 ok", "ok 6 4 ok", "usbnet=0 toast=USB_is_a_serial", 4, false },
 	{ "S message failed text", "", "", "screen=home", 0, false },
@@ -1386,8 +1414,9 @@ static const flow_t flows[] = {
 	{ "A power of its own", "", "ok 6 8 4", "aprs_power=1", 4, false },
 	{ "A path shows the default", "ok 6 8", "down down down down", "shows=WIDE1-1,WIDE2-1 aprs_path=2", 4, false },
 	{ "A path: the next choice", "", "ok 6 8 5", "aprs_path=3 shows=WIDE2-1", 4, false },
-	{ "A path: WIDE2-2 then none", "ok 6 8 5 5", "5", "aprs_path=0 shows=None", 1, false },
-	{ "A path wraps to WIDE1-1", "ok 6 8 5 5 5", "5", "aprs_path=1", 1, false },
+	{ "A path: WIDE2-2 then the three hops", "ok 6 8 5 5", "5", "aprs_path=5 shows=WIDE1-1,WIDE2-2", 1, false },
+	{ "A path: the last then none", "ok 6 8 5 5 5", "5", "aprs_path=0 shows=None", 1, false },
+	{ "A path wraps to WIDE1-1", "ok 6 8 5 5 5 5", "5", "aprs_path=1", 1, false },
 	{ "A interval", "", "ok 6 8 6", "aprs_interval=60", 4, false },
 	{ "A SmartBeaconing", "", "ok 6 8 7", "aprs_smart=1", 4, false },
 	{ "A send via DMR", "", "ok 6 8 8", "aprs_via=1", 4, false },
@@ -1655,6 +1684,76 @@ static const flow_t flows[] = {
 #endif
 };
 
+#if CONFIG_BANDSCOPE
+static const flow_t bandscope_flows[] = {
+	{ "bandscope: in Tools, the channel in the middle", "", "ok 6 up ok",
+	  "screen=bandscope shows=-62_dBm shows=1000_kHz", 7, false },
+	{ "bandscope: 0 in Tools opens it", "", "ok 6 0", "screen=bandscope", 3, false },
+	{ "bandscope: 8 zooms out and 2 back in", "ok 6 up ok 8", "2", "screen=bandscope shows=1000_kHz", 1, false },
+	{ "bandscope: 0 listens", "ok 6 up ok", "0", "screen=bandscope shows=Listening", 1, false },
+	{ "bandscope: a new sweep ends listening", "ok 6 up ok 0", "6", "screen=bandscope hides=Listening", 1, false },
+	{ "bandscope: a digit doesn't open Find", "ok 6 up ok", "3", "screen=bandscope", 1, false },
+	{ "bandscope: # types a range", "ok 6 up ok ctx", "4 3 0 0 0 0 4 4 0 0 0 0", "screen=bandscope shows=10000_kHz shows=435", 12, false },
+	{ "bandscope: Back takes a digit back", "ok 6 up ok ctx 4 3 5", "back", "screen=bandscope shows=43----", 1, false },
+	{ "bandscope: Back ends an empty entry", "ok 6 up ok ctx", "back", "screen=bandscope shows=-62_dBm", 1, false },
+	{ "bandscope: a stop below the start is refused", "ok 6 up ok ctx 4 4 0 0 0 0", "4 3 0 0 0 0", "screen=bandscope toast=The_stop_must", 6, false },
+	{ "bandscope: Back leaves it", "ok 6 up ok", "back", "screen=tools", 1, false },
+#if CONFIG_APRS_RADAR
+	{ "radar: 0 in Stations heard", "aprs:many ok 6 8 up up up ok", "0", "screen=aprs-radar shows=100_km shows=Q4WABC-15 shows=14.5_km shows=+1", 1, false },
+	{ "radar: down takes the next with a position", "aprs:many ok 6 8 up up up ok 0", "down", "screen=aprs-radar shows=Q0TST-7 shows=3.2_km", 1, false },
+	{ "radar: up goes round to the oldest", "aprs:many ok 6 8 up up up ok 0", "up", "screen=aprs-radar shows=Q2FAR-1", 1, false },
+	{ "radar: the row picked in the list", "aprs:many ok 6 8 up up up ok down down", "0", "screen=aprs-radar shows=Q0TST-7", 1, false },
+	{ "radar: 2 zooms in", "aprs:many ok 6 8 up up up ok 0", "2", "screen=aprs-radar shows=50_km", 1, false },
+	{ "radar: 8 zooms out", "aprs:many ok 6 8 up up up ok 0 2", "8 8", "screen=aprs-radar shows=200_km", 2, false },
+	{ "radar: another digit does nothing", "aprs:many ok 6 8 up up up ok 0", "5", "screen=aprs-radar shows=100_km", 1, false },
+	{ "radar: OK opens the station", "aprs:many ok 6 8 up up up ok 0 down", "ok", "screen=aprs-station shows=Q0TST-7", 1, false },
+	{ "radar: and Back comes back to it", "aprs:many ok 6 8 up up up ok 0 down ok", "back", "screen=aprs-radar shows=Q0TST-7", 1, false },
+	{ "radar: 0 goes back to the list", "aprs:many ok 6 8 up up up ok 0", "0", "screen=aprs-heard", 1, false },
+	{ "radar: nothing heard", "ok 6 8 up up up ok aprs:evict", "0", "screen=aprs-radar shows=Nothing_heard shows=10_km", 1, false },
+	{ "radar: no position of our own", "ok 6 8 up up up ok aprs:nopos", "0", "screen=aprs-radar shows=No_position_yet", 1, false },
+	{ "radar: no station sent one", "ok 6 8 up up up ok aprs:stationnopos", "0", "screen=aprs-radar shows=None_has_a_position shows=+2", 1, false },
+#endif
+#if CONFIG_SCAN_LISTS
+	{ "scan lists: the lists, then New list", "", "ok 6 1", "screen=scan-menu shows=This_zone shows=Nearby shows=Commute shows=Lone shows=New_list count=5", 3, false },
+	{ "scan menu: 1 scans the zone", "ok 6 1", "1", "screen=home scanning=1 toast=Scanning_this_zone", 1, false },
+	{ "scan menu: 0 stops the scan", "ok 6 1 1 ok 6 1", "0", "screen=home scanning=0 toast=Scan_stopped", 1, false },
+	{ "scan menu: 0 without a scan does nothing", "ok 6 1", "0", "screen=scan-menu toast=No_item", 1, false },
+	{ "scan lists: 3 scans the first", "ok 6 1", "3", "screen=home scanning=1 shows=Commute", 1, false },
+	{ "scan lists: and keeps its number while one runs", "ok 6 1 1 ok 6 1", "3", "screen=home scanning=1 shows=Commute", 1, false },
+	{ "scan lists: New list has the next number", "ok 6 1", "5", "screen=scan-list shows=New_list", 1, false },
+	{ "scan lists: 1 adds a channel", "ok 6 1 down down ctx", "1", "screen=scan-pick", 1, false },
+	{ "scan lists: 2 renames", "ok 6 1 down down ctx 2", "back ok", "screen=scan-list toast=Renamed", 2, false },
+	{ "scan lists: no digit takes a channel out", "ok 6 1 down down ctx", "3", "screen=scan-list count=4 toast=No_item", 1, false },
+	{ "scan lists: OK scans one", "ok 6 1 down down", "ok", "screen=home scanning=1 shows=Commute toast=Scanning_the_list", 1, false },
+	{ "scan lists: one channel is too few", "ok 6 1 down down", "down ok", "screen=scan-menu scanning=0 toast=A_scan_needs_2", 2, false },
+	{ "scan lists: # opens one to edit", "ok 6 1 down down", "ctx", "screen=scan-list shows=Commute shows=Rename count=4 focus=Add_channel", 1, false },
+	{ "scan lists: OK on a channel takes it out", "ok 6 1 down down ctx", "down down ok", "screen=scan-list toast=Removed_from_Commute count=3", 3, false },
+	{ "scan lists: add offers what the list doesn't hold", "ok 6 1 down down ctx", "ok", "screen=scan-pick focus=2_", 1, false },
+	{ "scan lists: adding stays there for more", "ok 6 1 down down ctx ok", "ok ok", "screen=scan-pick focus=5_ toast=Added_to_Commute", 2, false },
+	{ "scan lists: and Back shows them", "ok 6 1 down down ctx ok ok ok", "back", "screen=scan-list count=6", 1, false },
+	{ "scan lists: a new one starts empty", "ok 6 1 up", "ok", "screen=scan-list shows=New_list count=2", 1, false },
+	{ "scan lists: and is there with its first channel", "ok 6 1 up ok ok ok back back", "", "screen=scan-menu shows=List_2 count=6", 0, false },
+	{ "scan lists: editing the list a scan runs on", "ok 6 1 down down ok ok 6 1 down down down ctx down down", "ok", "screen=scan-list scanning=1 count=3", 1, false },
+	{ "scan lists: rename one", "ok 6 1 down down ctx down ok", "back ok", "screen=scan-list toast=Renamed shows=Commut", 2, false },
+	{ "scan lists: name a new one", "ok 6 1 up ok down ok", "2 ok", "screen=scan-list toast=Renamed shows=A count=2", 2, false },
+	{ "scan lists: no name changes nothing", "ok 6 1 up ok down ok", "ok", "screen=scan-list toast=Give_it_a_name shows=New_list", 1, false },
+	{ "scan menu: the zone is the first row", "ok 6 1", "ok", "screen=home scanning=1 toast=Scanning_this_zone", 1, false },
+	{ "scan menu: the band in the VFO", "ok 4 up ok ok 6 1", "ok", "screen=home scanning=1 toast=Scanning_the_band", 1, false },
+	{ "scan menu: Stop scan comes first while one runs", "ok 6 1 ok ok 6 1", "ok", "screen=home scanning=0 toast=Scan_stopped", 1, false },
+	{ "scan menu: from a list back to the zone", "ok 6 1 down down ok ok 6 1 down", "ok", "screen=home scanning=1 hides=Commute toast=Scanning_this_zone", 1, false },
+	{ "scan menu: # does nothing on the zone", "ok 6 1", "ctx", "screen=scan-menu", 1, false },
+#endif
+#if CONFIG_NEARBY
+	{ "nearby scan: without a position it says so", "nearby:1", "ok 6 1 down ok", "screen=scan-menu toast=No_position_yet", 6, false },
+	{ "nearby scan: 2 starts it", "nearby:0", "ok 6 1 2", "screen=home scanning=1", 4, false },
+	{ "nearby scan: without located channels too", "nearby:2", "ok 6 1 down ok", "screen=scan-menu toast=No_channel_has", 6, false },
+	{ "nearby scan: starts from Tools, on Home", "nearby:0", "ok 6 1 down ok", "screen=home scanning=1", 6, false },
+	{ "nearby scan: a zone key goes back to the zone", "nearby:0 ok 6 1 down ok", "zone+", "zone=0 toast=Zone:_", 1, false },
+#endif
+	{ "bandscope: OK puts the VFO on the cursor", "ok 6 up ok", "ok", "screen=home vfo=1", 1, false },
+};
+#endif
+
 #if CONFIG_SATELLITE_TLE
 static const flow_t satellite_detail_flows[] = {
 	{ "Satellite detail rounds AOS and LOS timers up", "satfuturepass",
@@ -1739,15 +1838,19 @@ static const flow_t flows_k[] = {
 	// Side keys (Settings > Keys rows 4-9, core/input/keyassign.h; set42 = side key 1 ... set47 = top key hold)
 	{ "K key rows retain their press and hold labels", "", "ok 7 8",
 	  "screen=group shows=SK1 shows=SK1_hold shows=SK2", 3, false },
-	{ "K side key 1: the next choice", "ok 7 8", "down down down ok", "set42=1 shows=Nothing", 4, false },
+	{ "K home keys that are quick settings and actions say so", "homekeys ok 7 8", "up up up up",
+	  "shows=Quick_settings", 4, false },
+	{ "K home key 2 too", "homekeys ok 7 8", "up up", "shows=Actions", 2, false },
+	{ "K home key 2: the next choice", "homekeys ok 7 8", "up up ok", "set50=1 shows=Nothing", 3, false },
+	{ "K side key 1: the next choice", "ok 7 8", "down down down down ok", "set42=1 shows=Nothing", 5, false },
 #if CONFIG_FM_TX_TONES
-	{ "K side key 1: tone burst", "ok 7 8 down down down ok ok ok ok ok ok ok ok ok ok ok ok", "ok",
+	{ "K side key 1: tone burst", "ok 7 8 down down down down ok ok ok ok ok ok ok ok ok ok ok ok", "ok",
 	  "set42=18 shows=Tone_burst", 1, false },
 #endif
-	{ "K side key 1: monitor", "ok 7 8 down down down ok", "ok", "set42=2", 1, false },
-	{ "K side key 1 hold while it monitors (DMR)", "ok 7 8", "down down down down ok", "set43=1", 5, false },
-	{ "K side key 1 hold once it doesn't", "ok 7 8 down down down ok down", "ok", "set43=1", 1, false },
-	{ "K side key 2 hold", "ok 7 8", "down down down down down down ok", "set45=1", 7, false },
+	{ "K side key 1: monitor", "ok 7 8 down down down down ok", "ok", "set42=2", 1, false },
+	{ "K side key 1 hold while it monitors (DMR)", "ok 7 8", "down down down down down ok", "set43=1", 6, false },
+	{ "K side key 1 hold once it doesn't", "ok 7 8 down down down down ok down", "ok", "set43=1", 1, false },
+	{ "K side key 2 hold", "ok 7 8", "down down down down down down down ok", "set45=1", 8, false },
 	{ "K top key hold: emergency after scan", "ok 7 8 up ok ok ok ok ok ok ok ok ok", "ok", "set47=8 shows=Emergency", 1,
 	  false },
 	{ "K top key hold: copy to VFO", "ok 7 8 up ok ok ok ok ok ok ok ok ok ok ok ok", "ok", "set47=14 shows=Copy_to_VFO", 1,
@@ -1902,6 +2005,21 @@ static const flow_t flows_k[] = {
 	{ "N Up/Down on zone: Up steps the zone", "ok 7 8 down down ok long:back", "up", "zone=1 screen=home", 1, false },
 	{ "N Up/Down on talk target: the knob still steps the channel", "ok 7 8 down down ok ok long:back", "enc+",
 	  "talk=3100 pos=4 screen=home", 1, false },
+	// Knob on Home and Up/Down on Home, each with its own function (channel 2 is FM, 3 DMR)
+	{ "N Up/Down on squelch", "down ok 7 8 down down ok ok ok long:back", "up", "sq=6 pos=2 toast=Squelch_6", 1, false },
+	{ "N Up/Down on squelch: the knob still steps", "down ok 7 8 down down ok ok ok long:back", "enc+", "sq=5 pos=3", 1, false },
+	{ "N knob on squelch", "down ok 7 8 down down down ok ok ok long:back", "enc+ enc+", "sq=7 pos=2 toast=Squelch_7", 2, false },
+	{ "N knob on squelch: Up still steps", "down ok 7 8 down down down ok ok ok long:back", "up", "sq=5 pos=3", 1, false },
+	{ "N knob on squelch stops at 9", "down ok 7 8 down down down ok ok ok long:back enc+ enc+ enc+ enc+", "enc+", "sq=9 pos=2", 1, false },
+	{ "N knob on squelch, a DMR channel: steps the channel", "ok 7 8 down down down ok ok ok long:back", "enc+", "sq=5 pos=4", 1, false },
+	{ "N knob on zone", "ok 7 8 down down down ok long:back", "enc+", "zone=1 screen=home", 1, false },
+	{ "N knob on talk target", "ok 7 8 down down down ok ok long:back", "enc+", "talk=91 pos=3", 1, false },
+	{ "N knob on power stops at the highest", "ok 7 8 down down down ok ok ok ok long:back power:7", "enc+ enc+ enc+", "power=8 pos=3", 3, false },
+	{ "N knob on power stops at the lowest", "ok 7 8 down down down ok ok ok ok long:back power:1", "enc- enc- enc-", "power=0 pos=3", 3, false },
+	{ "N knob on nothing", "ok 7 8 down down down ok ok ok ok ok long:back", "enc+", "pos=3 power=4", 1, false },
+	{ "N knob on nothing: lists still scroll", "ok 7 8 down down down ok ok ok ok ok long:back ok", "enc+ enc+", "focus=Recent", 2, false },
+	{ "N dual watch: knob on squelch", "down ok 7 8 down down down ok ok ok long:back quick 7 ctx 1 ctx 1", "enc+", "dual=1 sel=A apos=2 sq=6", 1, false },
+	{ "N dual watch: knob on zone", "ok 7 8 down down down ok long:back quick 7 ctx 3 5 ok", "enc+", "dual=1 azone=1 bzone=0", 1, false },
 	{ "N encoder: down a list", "ok", "enc+ enc+", "focus=Recent", 2, false },
 	{ "N encoder: back up a list", "ok enc+ enc+", "enc-", "focus=Messages", 1, false },
 	{ "N encoder: wraps up to the last row", "ok", "enc-", "focus=Settings", 1, false },
@@ -1935,8 +2053,8 @@ static const flow_t flows_f[] = {
 	{ "F long OK saves the channel", "ok down down down down down ok ok ok down ok long:ok", "long:ok",
 	  "writes=1 toast=Saved_channel_3", 1, true },
 #endif
-	// No programmable keys: the Keys group ends at its three general rows (ui.md 3.1)
-	{ "F no key rows without keys", "ok up ok up up up up up ok", "down down down", "focus=Long hides=Key_1", 3, false },
+	// No programmable keys: the Keys group ends at its general rows (ui.md 3.1), with one for the knob
+	{ "F no key rows without keys", "ok up ok up up up up up ok", "down down down down", "focus=Long hides=Key_1", 4, false },
 #if CONFIG_ZONE_EDIT
 	// No CONTEXT: long OK opens a zone's list in Zones and Channel actions in the list (information-architecture 7.5)
 	{ "F 23 move the channel in use down", "", "ok down down down down ok long:ok long:ok down ok",
@@ -2544,7 +2662,9 @@ static void no_battery_checks(void)
 		{ "Diagnostics: version warning", "variant ok 6 7", "screen=diag shows=This_firmware" },
 		{ "Tools: Roaming is 6", "nobattery ok 6 6", "screen=roaming" },
 		{ "Power settings with a battery", "ok 7 7", "shows=Battery_saver shows=Low_battery" },
-		{ "Power settings", "nobattery ok 7 7", "hides=Battery_saver hides=Low_battery shows=Auto_power_off" },
+		{ "Power settings: the level", "battmv:7940 ok 7 7 up", "focus=Battery shows=84% shows=7.9V" },
+		{ "Power settings: no voltage", "ok 7 7 up", "focus=Battery shows=84% hides=V" },
+		{ "Power settings", "nobattery ok 7 7", "hides=Battery_saver hides=Low_battery hides=% shows=Auto_power_off" },
 		{ "Supply: no warning", "supply:9000 battery:14", "banner=none hides=%" },
 		{ "Supply: no battery settings", "supply:13800 ok 7 7", "hides=Battery_saver hides=Low_battery" },
 	};
@@ -2959,6 +3079,10 @@ int main(void)
 #if CONFIG_P25_TRUNK
 	for (size_t i = 0; i < sizeof trunked_dual_flows / sizeof trunked_dual_flows[0]; i++)
 		run_flow(&trunked_dual_flows[i], sim_geom_find("240x320"), SIM_MAP_K, "K 240x320");
+#endif
+#if CONFIG_BANDSCOPE
+	for (size_t i = 0; i < sizeof bandscope_flows / sizeof bandscope_flows[0]; i++)
+		run_flow(&bandscope_flows[i], sim_geom_find("160x120i5"), SIM_MAP_K, "K DM-1701");
 #endif
 #if CONFIG_SATELLITE_TLE
 	const sim_geom_t *satellite_geom = sim_geom_find("240x320");

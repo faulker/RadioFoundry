@@ -20,8 +20,9 @@ MAXIMAL_VARS := LTO=1
 # and Italian, off by default too, for YSF and the soft modem's options (about 20 KB; the HR_C7000 radios' maximal
 # builds keep Italian); Chinese stays out too (its glyph table does not fit beside the rest); SNMP, rig control and
 # split duplex, off by default (above), stay out as well, and so do the anti-aliased fonts, off by default too
+# The bandscope, nearby scan, scan lists and APRS radar, off by default, stay out too: they don't fit beside the rest
 MAXIMAL_SKIP := NET_PPP APRS_IGATE LANG_FR LANG_PT LANG_DEFAULT_PT LANG_IT LANG_DEFAULT_IT LANG_ZH LANG_DEFAULT_ZH SNMP NET_RIGCTL \
-	HOTSPOT_SPLIT FONT_AA
+	HOTSPOT_SPLIT FONT_AA BANDSCOPE NEARBY SCAN_LISTS APRS_RADAR
 
 # What the radio's hardware can't do, one switch per line with the reason (tools/boards.py checks there is one;
 # docs/build-config.md, "Unsupported, not written, unconfirmed"): ci's maximal configuration leaves these off

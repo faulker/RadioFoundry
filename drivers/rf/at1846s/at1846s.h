@@ -89,6 +89,16 @@ bool at1846s_tone_match(uint16_t flags, at1846s_tone_t type);
 
 // --- Register access ---
 
+// Register 0x1F, the GPIO pins' modes: two bits per pin, GPIOn at bits 2n+1:2n. Codes 2 and 3 drive the pin (low and
+// high, by the usual reading of this register; the pin levels aren't measured). A board ORs one AT1846S_GPIO() per
+// pin it wires and writes the word after at1846s_init_finish(), since the init sets 0x1F for the common wiring
+#define AT1846S_GPIO_RELEASED	0u
+#define AT1846S_GPIO_FUNC	1u	// the pin's internal function (squelch, tone detect...)
+#define AT1846S_GPIO_OUT_LOW	2u
+#define AT1846S_GPIO_OUT_HIGH	3u
+#define AT1846S_GPIO(n, code)	((uint16_t)((uint16_t)(code) << (2u * (n))))
+#define AT1846S_REG_GPIO	0x1Fu
+
 void at1846s_attach(at1846s_t *dev, const at1846s_bus_t *bus);
 // The board's special frequencies for reg 0x05 (NULL: none): after at1846s_attach, which clears them, and before
 // at1846s_init
@@ -126,6 +136,18 @@ bool at1846s_set_tx_tone(at1846s_t *dev, at1846s_tone_t type, uint16_t value);
 // 134.4 Hz (the DCS bit rate) as a tone; off goes back to the code. False with no DCS set (nothing written)
 bool at1846s_tx_tail(at1846s_t *dev, bool on);
 bool at1846s_set_rx_tone(at1846s_t *dev, at1846s_tone_t type, uint16_t value);
+// The tone generator as the FM TX voice source in place of the microphone (hardware-dm1701.md 5.8), while transmitting
+// FM. The first start saves what it changes in the caller's at1846s_voice_tone_t (all zero before it); a start while
+// on only changes the tone. end puts the saved words back. dev_field: 0x59 bits 15:6, AT1846S_TONE_DEV for about
+// 3.1 kHz peak, about linear (0x40 measured 7.2 kHz on air, too wide). False when a write failed; the caller ends the tone all the same
+#define AT1846S_TONE_DEV	0x1Cu
+#define AT1846S_REG_TONE1	0x35u	// tone1's frequency, Hz x 10: the one register an AFSK interrupt retunes
+typedef struct {
+	uint16_t hz;		// the tone, 0 = off
+	uint16_t r3a, r59, r79, r7a;
+} at1846s_voice_tone_t;
+bool at1846s_voice_tone(at1846s_t *dev, at1846s_voice_tone_t *t, uint16_t hz, uint16_t dev_field);
+bool at1846s_voice_tone_end(at1846s_t *dev, at1846s_voice_tone_t *t);
 // Reg 0x1B: rssi_db (high byte) and noise_db (low byte), 1 dB units, chip scale (5.9); at 12.5 kHz rssi_db has
 // AT1846S_RSSI_COMP_12K5 added
 #define AT1846S_RSSI_COMP_12K5	5u

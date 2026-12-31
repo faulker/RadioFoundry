@@ -24,10 +24,21 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENUM = re.compile(r"enum\s*\{([^}]*\bKEY_COUNT\b[^}]*)\}", re.S)
 
 
+def strip_comments(text):
+    """The C source without its comments."""
+    return re.sub(r"//[^\n]*|/\*.*?\*/", "", text, flags=re.S)
+
+
+def has_key_enum(header):
+    """Whether the header has an enum that ends in KEY_COUNT."""
+    with open(header, encoding="utf-8") as f:
+        return ENUM.search(strip_comments(f.read())) is not None
+
+
 def key_bits(header):
     """{name: bit} from the header's enum that ends in KEY_COUNT."""
     with open(header, encoding="utf-8") as f:
-        text = re.sub(r"//[^\n]*|/\*.*?\*/", "", f.read(), flags=re.S)
+        text = strip_comments(f.read())
     m = ENUM.search(text)
     if m is None:
         raise SystemExit("%s: no enum with KEY_COUNT" % header)
@@ -38,10 +49,10 @@ def key_bits(header):
 
 
 def key_header(board):
-    """The header with the board's key enum: boards/BOARD/BOARD.h, else the first header that has one in the board's
+    """The header with the board's key enum: boards/BOARD/BOARD.h when it has one, else the first header that does in the board's
     directory or in a boards/<family> directory its board.mk lists in BOARD_DIRS (boards/uv380_family/uvf.h)."""
     own = os.path.join(ROOT, "boards", board, board + ".h")
-    if os.path.exists(own):
+    if os.path.exists(own) and has_key_enum(own):
         return own
     dirs = [os.path.join("boards", board)]
     try:
@@ -57,9 +68,8 @@ def key_header(board):
         full = os.path.join(ROOT, d)
         for f in sorted(os.listdir(full)) if os.path.isdir(full) else ():
             if f.endswith(".h"):
-                with open(os.path.join(full, f), encoding="utf-8") as fh:
-                    if ENUM.search(re.sub(r"//[^\n]*|/\*.*?\*/", "", fh.read(), flags=re.S)):
-                        return os.path.join(full, f)
+                if has_key_enum(os.path.join(full, f)):
+                    return os.path.join(full, f)
     raise SystemExit("boards/%s: no header with the key enum (an enum ending in KEY_COUNT)" % board)
 
 

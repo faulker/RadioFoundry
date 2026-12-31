@@ -10,6 +10,7 @@
 #include "board.h"
 #undef board
 extern board_t board;	// what the core's inline helpers read (ref_trim.h): the writable one, defined below
+#include "radio/nearby.h"
 #include "radio/radio_sm.h"
 #include "codeplug/codeplug_modes.h"
 #if CONFIG_APRS
@@ -60,6 +61,7 @@ extern board_t board;	// what the core's inline helpers read (ref_trim.h): the w
 #include "fuzz.h"
 #include "position/position.h"
 #include "radio/beep.h"
+#include "radio/bandscope.h"
 
 static int failures;
 static int checks;
@@ -6786,7 +6788,11 @@ static void test_ui_settings(void)
 	CHECK(ui_svc_setting_set(UI_SET_ACCENT, 0) && ui_svc_setting_get(UI_SET_STRIP) == 1);
 	settings_read(&sv);
 	CHECK(sv.accent == 0);
-	CHECK(ui_svc_setting_set(UI_SET_UPDOWN_HOME, 7) && ui_svc_setting_get(UI_SET_UPDOWN_HOME) == 2);
+	CHECK(ui_svc_setting_get(UI_SET_KNOB_HOME) == UI_HOME_CHANNEL);
+	CHECK(ui_svc_setting_set(UI_SET_KNOB_HOME, UI_HOME_SQUELCH));
+	CHECK(ui_svc_setting_set(UI_SET_UPDOWN_HOME, 99) && ui_svc_setting_get(UI_SET_UPDOWN_HOME) == UI_HOME_NONE);
+	CHECK(ui_svc_setting_set(UI_SET_UPDOWN_HOME, 2) && ui_svc_setting_get(UI_SET_UPDOWN_HOME) == 2);
+	CHECK(ui_svc_setting_get(UI_SET_KNOB_HOME) == UI_HOME_SQUELCH && ui_svc_setting_set(UI_SET_KNOB_HOME, 0));
 #if CONFIG_CRASH_REPORT
 	// The crash report's mode and target share theme, updown_home and accent (settings.h): each keeps the others
 	CHECK(ui_svc_setting_get(UI_SET_CRASH_MODE) == UI_CRASH_SEND_OFF && ui_svc_setting_get(UI_SET_CRASH_CONTACT) == 0);
@@ -8086,7 +8092,7 @@ static void test_factory_reset(void)
 	CHECK(settings_flush());
 	n_ev = 0;
 	CHECK(ui_svc_factory_reset());
-	sim_flash_cut_after(452);	// the settings records (page 1: 192 + 4 bytes, page 0: 252 + 4, rounded up as the sizes are) go in, the native erase fails
+	sim_flash_cut_after(456);	// the settings records (page 1: 196 + 4 bytes, page 0: 252 + 4, rounded up as the sizes are) go in, the native erase fails
 	storage_job_poll();
 	sim_flash_power_on();
 	CHECK(n_ev == 1 && strstr(tr_en(last_ev.why), "native") != NULL);
@@ -16501,6 +16507,209 @@ static void test_air_retry(uint8_t mode)
 }
 #endif
 
+#if CONFIG_BANDSCOPE
+// The bandscope: it takes the receiver from a DMR channel, sweeps with the speaker closed, listens at the cursor, never
+// lets PTT key, and gives the channel back
+#if CONFIG_NEARBY
+// The nearby list (radio/nearby.c has its own test)
+static nearby_list_t near_list;
+static uint8_t near_serial;
+const nearby_list_t *nearby_list(void) { return &near_list; }
+uint8_t nearby_serial(void) { return near_serial; }
+void nearby_name(uint32_t meters, char out[CODEPLUG_NAME_LEN + 1]) { snprintf(out, CODEPLUG_NAME_LEN + 1, "Nearby %u", (unsigned)meters); }
+
+// The nearby scan: the list is the zone while it lasts, and never the saved position
+static void test_nearby(void)
+{
+	setup_codeplug();
+	start();
+	req(RREQ_ZONE_POS, 1);
+	run(10000);				// the position is saved when it rests
+	const uint16_t zone = sm.view.zone_index, size = sm.view.zone_size, number = sm.view.channel_number;
+	settings_t st;
+	settings_read(&st);
+	const uint16_t saved = st.zone_pos;
+	CHECK(saved == 1);
+	near_list = (nearby_list_t){ 0 };
+	req(RREQ_SCAN, RSCAN_NEARBY);		// nothing in the list: nothing happens
+	CHECK(sm.view.scan == SCAN_OFF && !sm.view.list && sm.view.channel_number == number);
+
+	near_list = (nearby_list_t){ 3, { 4, 1, 2 }, { 100, 200, 300 } };
+	req(RREQ_SCAN, RSCAN_NEARBY);
+	CHECK(sm.view.scan == SCAN_ZONE && sm.view.list && sm.view.zone_size == 3 && sm.view.zone_index == zone);
+	CHECK(sm.view.channel_number == 1 && strcmp(sm.view.zone_name, "Nearby 200") == 0);	// on to the next at once
+	unsigned seen = 0;
+	for (int i = 0; i < 400; i++) {
+		run(10);
+		poll_for(RADIO_POLL_MS);
+		seen |= 1u << sm.view.channel_number;
+	}
+	CHECK(seen == 0x16u);			// all three, and nothing else
+	// Moved: a new list is taken at the next stop, and a channel skipped before stays skipped
+	const uint16_t skipped = sm.view.channel_number;
+	req(RREQ_SCAN, RSCAN_NUISANCE);
+	CHECK(sm.view.scan_skipped == 1);
+	near_list = (nearby_list_t){ 3, { 2, 4, 1 }, { 10, 20, 30 } };
+	near_serial++;
+	seen = 0;
+	for (int i = 0; i < 400; i++) {
+		run(10);
+		poll_for(RADIO_POLL_MS);
+		seen |= i > 50 ? 1u << sm.view.channel_number : 0u;
+	}
+	CHECK(sm.view.scan == SCAN_ZONE && sm.view.scan_skipped == 1 && seen == (0x16u & ~(1u << skipped)));
+	// Stopped: still on the list, which isn't saved as a zone position
+	req(RREQ_SCAN, RSCAN_STOP);
+	run(10000);
+	CHECK(sm.view.scan == SCAN_OFF && sm.view.list);
+	settings_read(&st);
+	CHECK(st.zone_index == zone && st.zone_pos == saved);
+	// Picking a channel of the zone, or the zone, goes back to it
+	req(RREQ_ZONE_POS, 1);
+	CHECK(!sm.view.list && sm.view.zone_size == size && sm.view.channel_number == number);
+	CHECK(strncmp(sm.view.zone_name, "Nearby", 6) != 0);
+	req(RREQ_SCAN, RSCAN_NEARBY);
+	CHECK(sm.view.list);
+	req(RREQ_ZONE, zone);
+	CHECK(!sm.view.list && sm.view.scan == SCAN_OFF && sm.view.zone_size == size);
+	// A codeplug change under it: the real zone again, the scan over
+	req(RREQ_SCAN, RSCAN_NEARBY);
+	cp_serial++;
+	run(500);
+	poll_for(500);
+	CHECK(!sm.view.list && sm.view.zone_size == size);
+	req(RREQ_SCAN, RSCAN_STOP);
+}
+#endif
+
+#if CONFIG_SCAN_LISTS
+static zone_t fake_list;
+codeplug_list_t codeplug_scan_list_rename(uint8_t slot, const char *name) { (void)slot; (void)name; return CODEPLUG_LIST_FAILED; }
+codeplug_list_t codeplug_scan_list_toggle(uint8_t slot, uint16_t channel) { (void)slot; (void)channel; return CODEPLUG_LIST_FAILED; }
+void ui_scan_list_done(uint8_t slot, codeplug_list_t did) { (void)slot; (void)did; }
+bool codeplug_scan_list(uint8_t slot, zone_t *out)
+{
+	*out = fake_list;
+	return slot == 5;
+}
+
+// A scan list: its channels alone and in its order, a skip flag ignored, its name on the zone line, never saved
+static void test_scan_list(void)
+{
+	setup_codeplug();
+	start();
+	chans[2].scan_skip = true;
+	req(RREQ_ZONE_POS, 0);
+	run(10000);
+	const uint16_t zone = sm.view.zone_index, size = sm.view.zone_size;
+	fake_list = (zone_t){ .name = "Trip", .count = 3, .channels = { 4, 2, 6 } };
+	req2(RREQ_SCAN, RSCAN_LIST, 5);
+	CHECK(sm.view.scan == SCAN_ZONE && sm.view.list == RADIO_LIST_SCAN && sm.view.zone_size == 3);
+	CHECK(sm.view.zone_index == zone && strcmp(sm.view.zone_name, "Trip") == 0);
+	CHECK(sm.view.channel_number == 2);	// from the first on to the next at once
+	unsigned seen = 0;
+	for (int i = 0; i < 400; i++) {
+		run(10);
+		poll_for(RADIO_POLL_MS);
+		seen |= 1u << sm.view.channel_number;
+	}
+	CHECK(seen == (1u << 2 | 1u << 4 | 1u << 6));
+	req(RREQ_SCAN, RSCAN_STOP);
+	run(10000);
+	settings_t st;
+	settings_read(&st);
+	CHECK(st.zone_index == zone && st.zone_pos == 0 && sm.view.list == RADIO_LIST_SCAN);
+	// A list that can't be scanned: back in the zone, on the channel it was on
+	const uint16_t number = sm.view.channel_number;
+	fake_list.count = 1;
+	req2(RREQ_SCAN, RSCAN_LIST, 5);
+	CHECK(sm.view.scan == SCAN_OFF && sm.view.list == RADIO_LIST_NONE && sm.view.zone_size == size);
+	CHECK(sm.view.channel_number == number);
+	req2(RREQ_SCAN, RSCAN_LIST, 6);		// a free slot
+	CHECK(sm.view.scan == SCAN_OFF && sm.view.list == RADIO_LIST_NONE && sm.view.zone_size == size);
+	// The zone's own scan still goes by the flag
+	req(RREQ_ZONE, zone);
+	req(RREQ_SCAN, RSCAN_ZONE);
+	seen = 0;
+	for (int i = 0; i < 400; i++) {
+		run(10);
+		poll_for(RADIO_POLL_MS);
+		seen |= 1u << sm.view.channel_number;
+	}
+	CHECK((seen & 1u << 2) == 0);
+	req(RREQ_SCAN, RSCAN_STOP);
+	// Started while a list is scanned, it is the zone that scans and not the list
+	fake_list = (zone_t){ .name = "Trip", .count = 2, .channels = { 4, 6 } };
+	req2(RREQ_SCAN, RSCAN_LIST, 5);
+	CHECK(sm.view.scan == SCAN_ZONE && sm.view.list == RADIO_LIST_SCAN);
+	req(RREQ_SCAN, RSCAN_ZONE);
+	CHECK(sm.view.scan == SCAN_ZONE && sm.view.list == RADIO_LIST_NONE);
+	CHECK(sm.view.zone_index == zone && sm.view.zone_size == size && strcmp(sm.view.zone_name, "Trip") != 0);
+	req(RREQ_SCAN, RSCAN_STOP);
+	chans[2].scan_skip = false;
+}
+#endif
+
+static void test_bandscope(void)
+{
+	setup_codeplug();
+	start();
+	req(RREQ_ZONE_POS, 3);			// a DMR channel
+	const uint32_t channel_hz = hw.rx_hz;
+	radio_req_t on = { RREQ_BANDSCOPE, 438500000, 12500 };
+	const radio_req_t off = { RREQ_BANDSCOPE, 0, 0 };
+	hw.st.rssi_dbm = -100;
+	hw.st.noise = 0;			// a signal that would open the squelch
+	radio_sm_request(&sm, &on, now);
+	CHECK(bandscope.running && !sm.dmr_running && hw_mode == RADIO_MODE_FM && hw.rx_hz == 438000000);
+	run(BANDSCOPE_BINS * (BANDSCOPE_SETTLE_MS + 10u) + 100u);
+	CHECK(bandscope.sweeps >= 1 && bandscope.level[0] == 50 && bandscope.level[BANDSCOPE_BINS - 1u] == 50);
+	CHECK(!hw.audio && sm.view.state == RS_IDLE);
+	// Another channel can't be picked under it
+	const uint16_t number = sm.view.channel_number;
+	req(RREQ_CH_STEP, 1);
+	CHECK(sm.view.channel_number == number && bandscope.running);
+	// The Monitor key listens at the cursor, follows it, and the sweep goes on after
+	bandscope.cursor_hz = 438512500;
+	req(RREQ_MONITOR, 1);
+	CHECK(bandscope.listening && hw.audio && hw.rx_hz == 438512500);
+	bandscope.cursor_hz = 438525000;
+	run(50);
+	CHECK(hw.rx_hz == 438525000 && hw.audio);
+	req(RREQ_MONITOR, 0);
+	CHECK(!bandscope.listening && !hw.audio);
+	run(100);
+	CHECK(hw.rx_hz != 438525000);
+	// Off: the channel again, DMR takes the modem back
+	radio_sm_request(&sm, &off, now);
+	CHECK(!bandscope.running && sm.dmr_running && hw_mode == RADIO_MODE_DMR && hw.rx_hz == channel_hz);
+	// PTT closes it and doesn't key
+	radio_sm_request(&sm, &on, now);
+	req(RREQ_PTT, 1);
+	CHECK(!bandscope.running && !hw.keyed && hw.tx_calls == 0 && hw.rx_hz == channel_hz);
+	req(RREQ_PTT, 0);
+	// A wide bar's bandwidth settles later, so its reading waits longer
+	for (int wide = 0; wide < 2; wide++) {
+		const uint32_t wait = wide ? BANDSCOPE_SETTLE_WIDE_MS : BANDSCOPE_SETTLE_MS;
+		on.arg2 = wide ? 25000 : 12500;
+		radio_sm_request(&sm, &on, now);
+		CHECK(hw.rx_bw == (wide ? RADIO_BW_25K : RADIO_BW_12K5));
+		radio_sm_tick(&sm, now + wait - 1u);
+		CHECK(bandscope.bin == 0);
+		radio_sm_tick(&sm, now + wait);
+		CHECK(bandscope.bin == 1);
+		radio_sm_request(&sm, &off, now);
+	}
+	// Points out of the bands read nothing
+	on.arg = 100000000;
+	radio_sm_request(&sm, &on, now);
+	run(200);
+	CHECK(bandscope.running && bandscope.level[0] == 0 && bandscope.bin > 0);
+	radio_sm_request(&sm, &off, now);
+	CHECK(hw.rx_hz == channel_hz);
+}
+#endif
+
 int main(void)
 {
 #if FAKE_MODEM_VOICE
@@ -16560,6 +16769,15 @@ int main(void)
 	test_tone_lists();
 	test_dmr_timeout_setting();
 	test_dmr_rx();
+#if CONFIG_BANDSCOPE
+	test_bandscope();
+#endif
+#if CONFIG_NEARBY
+	test_nearby();
+#endif
+#if CONFIG_SCAN_LISTS
+	test_scan_list();
+#endif
 	test_dmr_rssi_hold();
 	test_fm_rssi_raw();
 	test_dmr_tx();

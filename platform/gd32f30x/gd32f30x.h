@@ -389,9 +389,11 @@ typedef struct {
 // ADC2: the same registers. Its regular trigger 4 is TIMER7's TRGO
 #define ADC2_BASE		0x40013C00u
 #define ADC_CTL1_ETSRC_T7_TRGO	(4u << 17)
+#define ADC_CTL1_ETSRC_T4_CH0	(5u << 17)	// TIMER4 channel 0's compare output, its rising edge
 
 // TIMER7 (APB2, clocked at the core clock): only its counter and TRGO, as a conversion trigger
 #define TIMER7_BASE		0x40013400u
+#define TIMER4_BASE		0x40000C00u	// the ADC stream's trigger on a board whose TIMER7 is taken (adc.c)
 #define TIMER_CTL1(b)		GD32_REG((b) + 0x04u)
 #define TIMER_CTL1_MMC_UPDATE	(2u << 4)	// TRGO on each update
 

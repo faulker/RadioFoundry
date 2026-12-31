@@ -48,6 +48,10 @@ static uint32_t fl_base = DEFAULT_FLASH_BASE;
 #define CH_TX		0x14u
 #define CH_MODE		0x18u
 #define CH_POWER	0x19u
+#define CH_LAT_LO	0x1Au	// the channel's location, three bytes a coordinate (7.3.3)
+#define CH_LAT_MID	0x1Cu
+#define CH_LON_LO	0x1Eu
+#define CH_LON_HI	0x24u
 #define CH_TOT		0x1Bu	// 15 s units, 0 = off
 #define CH_RX_TONE	0x20u
 #define CH_TX_TONE	0x22u
@@ -63,6 +67,8 @@ static uint32_t fl_base = DEFAULT_FLASH_BASE;
 #define SFRB_BAD_CRC_ON		0x20u
 #define CH_RX_GROUP	0x2Bu
 #define CH_CC		0x2Cu
+#define CH_APRS		0x2Du	// APRS configuration, 1-based, 0 = none
+#define CH_APRS_MAX	8u
 #define CH_CONTACT	0x2Eu
 #define CH_FLAG1	0x30u	// bits 0-1 talker alias on TS1, 2-3 on TS2: 0 off, 1 APRS, 2 text, 3 both
 #define CH_FLAG2	0x31u
@@ -70,12 +76,14 @@ static uint32_t fl_base = DEFAULT_FLASH_BASE;
 #define FLAG2_TS2	0x40u
 #define FLAG4_VOX	0x40u
 #define FLAG4_ZONE_SKIP	0x20u	// zone scan skip
+#define FLAG4_ALL_SKIP	0x10u	// all-channel scan skip
 #define FLAG4_RX_ONLY	0x04u
 #define FLAG4_25K	0x02u
 #define LFLAG1_ID	0x80u	// per-channel DMR ID present
 #define LFLAG1_NO_BEEP	0x40u
 #define LFLAG1_NO_ECO	0x20u	// no power saving on this channel
 #define LFLAG1_DMO	0x04u	// force direct mode
+#define LFLAG1_LOCATION	0x08u	// the location is set and to be used (read only)
 #define LFLAG1_SFR	0x02u	// SFR set for this channel (read only, like the SFR bytes)
 #define LFLAG1_ROAM	0x01u	// roaming (read only: the encoder keeps the bit as read)
 
@@ -738,6 +746,7 @@ bool codeplug_openfw_decode(const uint8_t *r, channel_t *out)
 	out->no_eco = (r[CH_LFLAG1] & LFLAG1_NO_ECO) != 0;
 	out->roam = (r[CH_LFLAG1] & LFLAG1_ROAM) != 0;
 	out->tone_burst = r[CH_SFR_B] != 0xFFu && (r[CH_SFR_B] & SFRB_TONE_BURST) != 0;	// 0xFF: a writer that fills unknown bytes
+	out->aprs = r[CH_APRS] <= CH_APRS_MAX ? r[CH_APRS] : 0;	// anything else: a writer that fills unknown bytes
 	out->accept_bad_crc = (r[CH_SFR_B] & SFRB_BAD_CRC_MASK) == SFRB_BAD_CRC_ON;
 	if (r[CH_LFLAG1] & LFLAG1_SFR) {
 		out->sfr_flag1 = LFLAG1_SFR;
@@ -779,6 +788,9 @@ void codeplug_openfw_encode(const channel_t *ch, uint8_t *r)
 				(ch->rx_only ? FLAG4_RX_ONLY : 0) | (ch->bw == RADIO_BW_25K ? FLAG4_25K : 0));
 	r[CH_FLAG2] = (uint8_t)((r[CH_FLAG2] & ~FLAG2_TS2) | (ch->timeslot == 2 ? FLAG2_TS2 : 0));
 	r[CH_CC] = ch->color_code & 0x0Fu;
+	if (ch->aprs != 0 || r[CH_APRS] <= CH_APRS_MAX) {
+		r[CH_APRS] = ch->aprs;	// a byte that reads as none stays as it was
+	}
 	put16(&r[CH_CONTACT], ch->contact);
 	r[CH_RX_GROUP] = (uint8_t)(ch->listen_list <= 0xFFu ? ch->listen_list : 0);
 	r[CH_LFLAG1] = (uint8_t)((r[CH_LFLAG1] & ~(LFLAG1_ID | LFLAG1_NO_BEEP | LFLAG1_NO_ECO | LFLAG1_DMO)) |
@@ -927,6 +939,58 @@ bool codeplug_channel_names_each(codeplug_name_fn fn, void *ctx, bool names)
 	}
 	return ok;
 }
+
+#if CONFIG_NEARBY
+// A coordinate of a channel record: bit 23 the sign (south, west), bits 22-15 whole degrees, bits 14-0 1/10000 degree
+static bool location_e7(uint8_t lo, uint8_t mid, uint8_t hi, int32_t max_deg, int32_t *out)
+{
+	const uint32_t v = (uint32_t)hi << 16 | (uint32_t)mid << 8 | lo;
+	const int32_t deg = (int32_t)(v >> 15 & 0xFFu), frac = (int32_t)(v & 0x7FFFu);
+	if (frac > 9999 || deg * 10000 + frac > max_deg * 10000) {
+		return false;
+	}
+	*out = (deg * 10000 + frac) * 1000 * (v & 0x800000u ? -1 : 1);
+	return true;
+}
+
+uint16_t codeplug_channel_locations(uint16_t first, codeplug_location_fn fn, void *ctx)
+{
+	const uint16_t top = source == CODEPLUG_OPENFW ? codeplug_channel_count() : 0;	// the built-in set has none
+	if (first < 1 || first > top) {
+		return 0;
+	}
+	// As codeplug_channel_names_each: a block never crosses a bank
+	uint16_t n = (uint16_t)(CH_PER_BANK - (first - 1u) % CH_PER_BANK);
+	n = n < CHANNELS_PER_READ ? n : CHANNELS_PER_READ;
+	n = n < top - first + 1u ? n : (uint16_t)(top - first + 1u);
+	uint16_t lo = first, hi = (uint16_t)(first + n - 1u);
+	storage_lock();
+	while (lo <= hi && !is_used(lo)) {
+		lo++;
+	}
+	while (hi >= lo && !is_used(hi)) {
+		hi--;
+	}
+	if (lo <= hi && !in_scan && flash_read(channel_addr(lo), scan_blk, (uint32_t)(hi - lo + 1u) * CH_SIZE)) {
+		in_scan = true;
+		for (uint16_t k = lo; k <= hi; k++) {
+			const uint8_t *r = &scan_blk[(k - lo) * CH_SIZE];
+			uint32_t f;
+			int32_t lat, lon;
+			if (is_used(k) && (r[CH_LFLAG1] & LFLAG1_LOCATION) != 0 &&
+			    (r[CH_FLAG4] & (FLAG4_ZONE_SKIP | FLAG4_ALL_SKIP)) == 0 && bcd(le32(&r[CH_RX]), 8, &f) &&
+			    location_e7(r[CH_LAT_LO], r[CH_LAT_MID], r[CH_LAT_MID + 1u], 90, &lat) &&
+			    location_e7(r[CH_LON_LO], r[CH_LON_LO + 1u], r[CH_LON_HI], 180, &lon) && (lat != 0 || lon != 0)) {
+				fn(k, f * 10u, lat, lon, ctx);
+			}
+		}
+		in_scan = false;
+	}
+	storage_unlock();
+	first = (uint16_t)(first + n);
+	return first > top ? 0 : first;
+}
+#endif
 
 uint16_t codeplug_zone_count(void)
 {
@@ -1409,6 +1473,152 @@ void codeplug_radio_name(char out[CODEPLUG_NAME_LEN + 1])
 	}
 	storage_unlock();
 }
+
+#if CONFIG_SCAN_LISTS
+#define SCAN_LIST_USED	EE(0x1790u)	// a byte a slot, 0x01 in use
+#define SCAN_LIST_SIZE	88u
+#define SCAN_LIST_NAME	CODEPLUG_SCAN_LIST_NAME	// 0xFF padded; then a flag byte, the members and fields this firmware keeps as read
+#define SCAN_LIST_CH	16u		// channel number + 1 each, LE; 0 ends them, 1 is the radio's "selected channel"
+#define SCAN_LIST_END	(SCAN_LIST_CH + 2u * CODEPLUG_SCAN_LIST_MAX)
+
+static uint32_t scan_list_addr(uint8_t slot)
+{
+	return SCAN_LIST_USED + CODEPLUG_SCAN_LISTS + slot * SCAN_LIST_SIZE;
+}
+
+// Whether the slot holds a list; ok false: the flash can't be read
+static bool scan_list_used(uint8_t slot, bool *ok)
+{
+	uint8_t b = 0;
+	*ok = slot < CODEPLUG_SCAN_LISTS && flash_read(SCAN_LIST_USED + slot, &b, 1);
+	return *ok && b == 1u;
+}
+
+bool codeplug_scan_lists(uint8_t used_slots[CODEPLUG_SCAN_LISTS / 8])
+{
+	uint8_t b[CODEPLUG_SCAN_LISTS];
+	memset(used_slots, 0, CODEPLUG_SCAN_LISTS / 8);
+	storage_lock();
+	bool ok = source == CODEPLUG_OPENFW && flash_read(SCAN_LIST_USED, b, sizeof b);
+	storage_unlock();
+	for (uint8_t i = 0; ok && i < CODEPLUG_SCAN_LISTS; i++) {
+		if (b[i] == 1u) {
+			used_slots[i / 8u] |= (uint8_t)(1u << (i % 8u));
+		}
+	}
+	return ok;
+}
+
+bool codeplug_scan_list(uint8_t slot, zone_t *out)
+{
+	uint8_t r[SCAN_LIST_END];
+	bool ok;
+	storage_lock();
+	ok = source == CODEPLUG_OPENFW && scan_list_used(slot, &ok) && flash_read(scan_list_addr(slot), r, sizeof r);
+	if (ok) {
+		memset(out, 0, sizeof *out);
+		for (uint8_t i = 0; i < SCAN_LIST_NAME && r[i] != 0xFFu && r[i] != 0; i++) {
+			out->name[i] = (char)r[i];
+		}
+		for (uint8_t i = 0; i < CODEPLUG_SCAN_LIST_MAX; i++) {
+			const uint16_t m = le16(&r[SCAN_LIST_CH + 2u * i]);
+			if (m == 0) {
+				break;
+			}
+			if (is_used((uint16_t)(m - 1u))) {
+				out->channels[out->count++] = (uint16_t)(m - 1u);
+			}
+		}
+	}
+	storage_unlock();
+	return ok;
+}
+
+// A new list's record: its name, nothing else set
+static void scan_list_blank(uint8_t slot, uint8_t r[SCAN_LIST_SIZE])
+{
+	const uint8_t n = (uint8_t)(slot + 1u);
+	memset(r, 0, SCAN_LIST_SIZE);
+	memset(r, 0xFF, SCAN_LIST_NAME);
+	memcpy(r, "List ", 5);
+	uint8_t at = 5;
+	if (n >= 10u) {
+		r[at++] = (uint8_t)('0' + n / 10u);
+	}
+	r[at] = (uint8_t)('0' + n % 10u);
+}
+
+// The slot's record to change, a new list's when the slot is free (have false). False: it can't be read
+static bool scan_list_load(uint8_t slot, uint8_t r[SCAN_LIST_SIZE], bool *have)
+{
+	bool ok;
+	*have = scan_list_used(slot, &ok);
+	if (!*have) {
+		scan_list_blank(slot, r);
+		return ok;
+	}
+	return flash_read(scan_list_addr(slot), r, SCAN_LIST_SIZE);
+}
+
+// The record before its in-use byte: a power cut between them leaves the slot free
+static bool scan_list_store(uint8_t slot, const uint8_t r[SCAN_LIST_SIZE], bool have)
+{
+	const uint8_t in_use = 1;
+	return flash_write(scan_list_addr(slot), r, SCAN_LIST_SIZE) &&
+	       (have || flash_write(SCAN_LIST_USED + slot, &in_use, 1));
+}
+
+codeplug_list_t codeplug_scan_list_toggle(uint8_t slot, uint16_t channel)
+{
+	uint8_t r[SCAN_LIST_SIZE], *m = &r[SCAN_LIST_CH];
+	codeplug_list_t did = CODEPLUG_LIST_FAILED;
+	bool have;
+	storage_lock();
+	if (materialize() && is_used(channel) && scan_list_load(slot, r, &have)) {
+		uint8_t n = 0, at = CODEPLUG_SCAN_LIST_MAX;
+		while (n < CODEPLUG_SCAN_LIST_MAX && le16(&m[2u * n]) != 0) {
+			if (le16(&m[2u * n]) == channel + 1u) {
+				at = n;
+			}
+			n++;
+		}
+		if (at < n) {
+			memmove(&m[2u * at], &m[2u * (at + 1u)], 2u * (n - at - 1u));
+			put16(&m[2u * (n - 1u)], 0);
+			did = CODEPLUG_LIST_REMOVED;
+		} else if (n < CODEPLUG_SCAN_LIST_MAX) {
+			put16(&m[2u * n], (uint16_t)(channel + 1u));
+			did = CODEPLUG_LIST_ADDED;
+		} else {
+			did = CODEPLUG_LIST_FULL;
+		}
+		if (did != CODEPLUG_LIST_FULL && !scan_list_store(slot, r, have)) {
+			did = CODEPLUG_LIST_FAILED;
+		}
+	}
+	storage_unlock();
+	return did;
+}
+
+codeplug_list_t codeplug_scan_list_rename(uint8_t slot, const char *name)
+{
+	uint8_t r[SCAN_LIST_SIZE];
+	const size_t n = strlen(name);
+	bool have;
+	if (n == 0 || n > SCAN_LIST_NAME) {
+		return CODEPLUG_LIST_FAILED;
+	}
+	storage_lock();
+	bool ok = materialize() && scan_list_load(slot, r, &have);
+	if (ok) {
+		memset(r, 0xFF, SCAN_LIST_NAME);
+		memcpy(r, name, n);
+		ok = scan_list_store(slot, r, have);
+	}
+	storage_unlock();
+	return ok ? CODEPLUG_LIST_RENAMED : CODEPLUG_LIST_FAILED;
+}
+#endif
 
 bool codeplug_quick_keys(uint16_t out[CODEPLUG_QUICK_KEYS])
 {

@@ -355,6 +355,9 @@ bool ui_svc_dual(const ui_dual_ref_t ref[2], uint8_t sel)
 		radio_req_dual(NULL, 0);
 		return true;
 	}
+	radio_get_view(&ui_svc_view);
+	if (ui_svc_view.list)
+		return false;	// the pair would be named by its place in a zone the radio isn't in
 	static zone_t z;	// static: not on the UI task's stack
 	static channel_t ch;
 	radio_dual_ref_t r[2];

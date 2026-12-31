@@ -7,6 +7,7 @@
 #include <string.h>
 #include "board.h"
 #include "app/image_stamp.h"
+#include "radio/nearby.h"
 #include "ui_nav.h"
 #include "ui_svc.h"
 #include "ui_svc_aprs.h"
@@ -25,6 +26,7 @@
 #include "p25/p25_pattern.h"
 #endif
 #endif
+#include "dmr/dmrAes.h"
 #include "dmr/dmrDataService.h"
 #include "config.h"
 #include "hal_time.h"
@@ -64,6 +66,9 @@
 #endif
 
 extern const ui_scr_def_t ui_find_screen;
+#if CONFIG_APRS_RADAR
+extern const ui_scr_def_t ui_radar_screen;	// ui_radar.c
+#endif
 extern const ui_scr_def_t ui_aprs_screen, ui_aprs_heard_screen, ui_aprs_station_screen;	// ui_aprs.c
 #if CONFIG_POSITION
 extern const ui_scr_def_t ui_fixed_pos_screen;	// ui_position.c
@@ -1283,7 +1288,7 @@ static void chans_item(uint16_t i, ui_item_t *it)
 	str_copy(it->label, sizeof it->label, z->name);
 	// The zone's name whole; beside it "Here" for the zone in use and the channel count, as much as fits:
 	// "Here, 16 channels", "Here, 16 ch", "Here" (or "16 channels", "16 ch", nothing)
-	bool here = !v->vfo && zi == v->zone_index;
+	bool here = !v->vfo && !v->list && zi == v->zone_index;
 	sb_str(&vb, TEXT_ALT_OPEN);
 	for (int form = 0; form < 3; form++) {
 		if (form)
@@ -1419,7 +1424,7 @@ static bool sb_channel_row(sbuf_t *b, uint16_t num, const channel_t *ch)
 	bool p25 = ced_is_p25(ch);
 	// Another kind (docs/spec/channel-modes.md): its short name. A trunked channel this build runs says its talkgroup
 	if (ch->kind != CODEPLUG_KIND_NONE && !p25 && !(CONFIG_DMR_TRUNK && ch->kind == CODEPLUG_KIND_DMR_TRUNK)) {
-		sb_str(&wb, codeplug_kind_name(ch->kind));
+		sb_str(&wb, ui_kind_name(ch));
 	} else
 #if CONFIG_DMR
 	if (p25 || ch->mode == RADIO_MODE_DMR) {
@@ -1437,7 +1442,7 @@ static bool sb_channel_row(sbuf_t *b, uint16_t num, const channel_t *ch)
 	if (p25) {
 		sb_str(&wb, "P25");
 	} else if (ch->kind != CODEPLUG_KIND_NONE) {
-		sb_str(&wb, codeplug_kind_name(ch->kind));	// another kind (docs/spec/channel-modes.md): its short name
+		sb_str(&wb, ui_kind_name(ch));	// another kind (docs/spec/channel-modes.md): its short name
 	} else {
 		sb_str(&wb, ch->mode == RADIO_MODE_FM && radio_am_channel(ch) ? "AM" : ui_mode_name(ch->mode));
 	}
@@ -1582,7 +1587,8 @@ static void zone_focus(uint16_t num)
 		uint16_t pos = (uint16_t)(ui_filter_raw(i) - ZE_ADD);
 		if (pos >= z->count)
 			continue;
-		if (num != 0 ? z->channels[pos] == num : !v->vfo && v->zone_index == ui_frame()->arg && pos == v->zone_pos)
+		if (num != 0 ? z->channels[pos] == num : !v->vfo && !v->list && v->zone_index == ui_frame()->arg &&
+		    pos == v->zone_pos)
 			ui_frame()->focus = i;
 	}
 }
@@ -1643,7 +1649,7 @@ static void zone_item(uint16_t i, ui_item_t *it)
 	if (!sb_channel_row(&b, z->channels[raw], ch))
 		it->flags |= UI_ITEM_DIM;	// a trunked channel whose system isn't set up: locked out
 	const radio_view_t *v = ui_view();
-	if (!v->vfo && v->zone_index == ui_frame()->arg && v->zone_pos == raw)
+	if (!v->vfo && !v->list && v->zone_index == ui_frame()->arg && v->zone_pos == raw)
 		it->flags |= UI_ITEM_TEMP;	// the channel we are on
 }
 
@@ -2526,6 +2532,8 @@ static uint16_t chlist_current(void)
 {
 	zone_t *const z = &ui_tmp_zone;
 	const radio_view_t *v = ui_view();
+	if (v->list && !v->vfo)
+		return v->channel_number;	// a scan's own list: zone_pos isn't a place in the zone
 	if (v->vfo || !codeplug_zone(v->zone_index, z) || v->zone_pos >= z->count)
 		return 0;
 	return z->channels[v->zone_pos];
@@ -2697,7 +2705,7 @@ static const ui_scr_def_t chlist_screen = {
 
 enum { CE_NAME, CE_NUMBER, CE_MODE, CE_CODE, CE_RX_DGID, CE_YSF_VOICE, CE_RATE, CE_RX, CE_TX, CE_POWER, CE_RX_ONLY, CE_BW, CE_RX_TONE, CE_TX_TONE, CE_VOX,
        CE_BURST, CE_AES, CE_CC, CE_TS, CE_CONTACT, CE_LIST, CE_ID, CE_DMO, CE_BEEP, CE_ALIAS1, CE_ALIAS2, CE_TOT, CE_SCAN, CE_ECO,
-       CE_ZONES, CE_GO, CE_SHARE, CE_SAVE, CE_SAVE_NEW, CE_COUNT, CE_NONE = 0xFF };
+       CE_APRS, CE_ZONES, CE_GO, CE_SHARE, CE_SAVE, CE_SAVE_NEW, CE_COUNT, CE_NONE = 0xFF };
 
 static channel_t ced_ch;		// what the screen shows (the working copy when editing)
 static uint16_t ced_num;		// its number, 0 = no such channel
@@ -2772,7 +2780,7 @@ static const struct { uint8_t off, len, bit; } ced_fields[CE_ZONES] = {
 	[CE_LIST] = CE_FIELD(listen_list), [CE_ID] = CE_FIELD(dmr_id), [CE_DMO] = CE_FIELD(dmo),
 	[CE_BEEP] = CE_FIELD(no_beep), [CE_ALIAS1] = { offsetof(channel_t, alias_tx), 1, CODEPLUG_ALIAS_TS1_TEXT },
 	[CE_ALIAS2] = { offsetof(channel_t, alias_tx), 1, CODEPLUG_ALIAS_TS2_TEXT }, [CE_TOT] = CE_FIELD(tot_s),
-	[CE_SCAN] = CE_FIELD(scan_skip), [CE_ECO] = CE_FIELD(no_eco),
+	[CE_SCAN] = CE_FIELD(scan_skip), [CE_ECO] = CE_FIELD(no_eco), [CE_APRS] = CE_FIELD(aprs),
 };
 
 // The Mode row's steps, in the order OK goes through them (channel-modes.md 2.4): the plain modes, the air modes, then
@@ -2901,7 +2909,8 @@ static bool ced_changed(uint8_t r)
 		return false;
 #if CONFIG_DMR_AES
 	if (r == CE_AES)
-		return ced_ch.kind != ced_orig.kind || ced_ch.system != ced_orig.system || ced_ch.aes_ref != ced_orig.aes_ref;
+		return ced_ch.kind != ced_orig.kind || ced_ch.system != ced_orig.system || ced_ch.aes_ref != ced_orig.aes_ref ||
+		       ced_ch.aes_alg != ced_orig.aes_alg;
 #endif
 #if CONFIG_P25 || CONFIG_NXDN || CONFIG_YSF
 	if (r == CE_CODE || r == CE_RX_DGID || r == CE_YSF_VOICE || r == CE_RATE)
@@ -3054,6 +3063,10 @@ static void ced_build(void)
 		// The radio core skips the burst on a board with no TX tone, so no row for it there (a host board
 		// without a radio keeps the row)
 		if (r == CE_BURST && (!CONFIG_FM_TX_TONES || (board.radio != NULL && board.radio->tx_tone == NULL)))
+			continue;
+		// Nor a row for APRS where the radio sends none on FM, or on a channel that can't transmit
+		if (r == CE_APRS && (!CONFIG_APRS_AFSK || listen || ced_ch.rx_only ||
+				     (board.radio != NULL && (board.afsk == NULL || board.afsk->tx_start == NULL))))
 			continue;
 		if ((r == CE_ZONES || r == CE_GO || r == CE_SHARE || r == CE_SAVE_NEW) && fresh)
 			continue;
@@ -3253,8 +3266,8 @@ static void chinfo_item(uint16_t i, ui_item_t *it)
 		TRN(CHAN_LABEL_DIRECT_MODE, "Direct mode"), TRN(CHAN_LABEL_TALK_PERMIT_BEEPS, "Talk permit beeps"),
 		TRN(CHAN_LABEL_TALKER_ALIAS_TS1, "Talker alias TS1"),
 		TRN(CHAN_LABEL_TALKER_ALIAS_TS2, "Talker alias TS2"), TRN(CHAN_LABEL_TX_TIMEOUT, "TX time-out"),
-		TRN(WORD_SCAN, "Scan"), TRN(LABEL_BATTERY_SAVER, "Battery saver"), TRN(TITLE_ZONES, "Zones"),
-		TRN(CHAN_ROW_TUNE_TO, "Tune to this ch"), TRN(SHARE_ROW_CHANNEL_TO, GLYPH_SHARE " Share channel to..."),
+		TRN(WORD_SCAN, "Scan"), TRN(LABEL_BATTERY_SAVER, "Battery saver"), TRN(CHAN_LABEL_APRS_AFTER_PTT, "APRS after PTT"),
+		TRN(TITLE_ZONES, "Zones"), TRN(CHAN_ROW_TUNE_TO, "Tune to this ch"), TRN(SHARE_ROW_CHANNEL_TO, GLYPH_SHARE " Share channel to..."),
 		TRN(ROW_SAVE, "Save"), TRN(CHAN_ROW_SAVE_AS_NEW, "Save as new channel") };
 	const channel_t *ch = &ced_ch;
 	if (i >= ced_n)
@@ -3304,7 +3317,7 @@ static void chinfo_item(uint16_t i, ui_item_t *it)
 		else if (ced_is_ysf(ch))
 			sb_str(&b, "YSF");
 		else if (ch->kind != CODEPLUG_KIND_NONE)
-			sb_str(&b, codeplug_kind_name(ch->kind));
+			sb_str(&b, ui_kind_name(ch));
 		else if (radio_am_tx_refused(ch->rx_hz))
 			sb_str(&b, "AM");
 		else
@@ -3416,6 +3429,10 @@ static void chinfo_item(uint16_t i, ui_item_t *it)
 #if CONFIG_DMR_AES
 	case CE_AES:
 		if (ch->kind == CODEPLUG_KIND_DMR_AES) {
+#if CONFIG_DMR_ARC4
+			sb_str(&b, dmrAesAlgName(ch->aes_alg));	// the ciphers aren't equally strong: say which
+			sb_chr(&b, ' ');
+#endif
 			sb_u32(&b, ch->system + 1u, 1);
 			sb_chr(&b, '/');
 			if (ch->aes_ref) sb_u32(&b, ch->aes_ref - 1u, 1);
@@ -3447,6 +3464,9 @@ static void chinfo_item(uint16_t i, ui_item_t *it)
 		break;
 	case CE_ECO:
 		sb_onoff(&b, !ch->no_eco);
+		break;
+	case CE_APRS:
+		sb_onoff(&b, ch->aprs != 0);
 		break;
 	case CE_ZONES:
 		sb_chinfo_zones(&b, ced_num);
@@ -3962,6 +3982,7 @@ static void chinfo_select(uint16_t i, bool hold)
 	case CE_ALIAS2: c->alias_tx ^= CODEPLUG_ALIAS_TS2_TEXT; break;
 	case CE_SCAN: c->scan_skip = !c->scan_skip; break;
 	case CE_ECO: c->no_eco = !c->no_eco; break;
+	case CE_APRS: c->aprs = c->aprs != 0 ? 0 : ced_orig.aprs != 0 ? ced_orig.aprs : 1; break;	// its own number back
 	case CE_NUMBER: ui_toast(TR(CHAN_TOAST_NUMBER_IS_FIXED, "Save as new channel to use another number")); break;
 #if CONFIG_ZONE_EDIT
 	case CE_ZONES: ui_push(SCR_CHZONES, ced_num); break;
@@ -4034,7 +4055,7 @@ static const char *discard_body(void)
 		// What goes, by its name on the Mode row: "P25 settings will be removed"
 		sbuf_t b;
 		const char *ask = ui_page_text(&b);
-		sb_str(&b, codeplug_kind_name(ced_orig.kind));
+		sb_str(&b, ui_kind_name(&ced_orig));
 		sb_str(&b, TR(DISCARD_ASK_KIND, " settings will be removed"));
 		return ask;
 	}
@@ -4469,7 +4490,7 @@ static void zpick_select(uint16_t i, bool hold)
 		return;
 	}
 	// After the channel in use when this is the zone in use, else at the end
-	bool here = !v->vfo && v->zone_index == ze_zone && v->zone_pos < ze_z.count;
+	bool here = !v->vfo && !v->list && v->zone_index == ze_zone && v->zone_pos < ze_z.count;
 	ze_op_new(ZONE_OP_INSERT, here ? (uint16_t)(v->zone_pos + 1u) : ze_z.count)->channel = num;
 	if (!ze_post())
 		return;
@@ -6634,7 +6655,8 @@ void ui_crash_tick(uint32_t now_ms)
 
 // Every tool keeps its number on every radio and build, so a key path (OK 6 7: Diagnostics; tests/hil/test_ui.py and the
 // user guide) is the same everywhere. A build without diagnostics skips 7, and one without satellite skips 9.
-enum { T_SCAN, T_POSITION, T_HOTSPOT, T_USB_NET, T_SFR, T_ROAM, T_DIAG, T_APRS, T_SATELLITE, T_ZONE_OFFER, T_ROOMS, T_COUNT };
+enum { T_SCAN, T_POSITION, T_HOTSPOT, T_USB_NET, T_SFR, T_ROAM, T_DIAG, T_APRS, T_SATELLITE, T_ZONE_OFFER, T_ROOMS, T_BANDSCOPE, T_NEARBY,
+       T_COUNT };
 
 // A tool this build doesn't have is left out of the list
 static bool tool_shown(uint16_t i)
@@ -6644,7 +6666,8 @@ static bool tool_shown(uint16_t i)
 		return offer_waiting();	// 0 on the keypad: only while another radio's zone waits
 #endif
 	return (i != T_POSITION || CONFIG_GPS) && (i != T_DIAG || CONFIG_DIAG) && i != T_ZONE_OFFER &&
-	       (i != T_SATELLITE || CONFIG_SATELLITE_TLE) && (i != T_ROOMS || CONFIG_YSF);
+	       (i != T_SATELLITE || CONFIG_SATELLITE_TLE) && (i != T_ROOMS || CONFIG_YSF) &&
+	       (i != T_BANDSCOPE || CONFIG_BANDSCOPE) && (i != T_NEARBY || (CONFIG_NEARBY && !CONFIG_SCAN_LISTS));	// a row of the Scan menu there
 }
 
 static uint16_t tools_last;	// the highest tool's number, found on each count (the list counts before the hint)
@@ -6655,7 +6678,7 @@ static uint16_t tools_count(void)
 	for (uint16_t i = 0; i < T_COUNT; i++) {
 		if (tool_shown(i)) {
 			n++;
-			last = (uint16_t)(i + 1u);
+			last = i >= T_BANDSCOPE ? last : (uint16_t)(i + 1u);	// at most the 0 (tools_item): the ten are taken
 		}
 	}
 	tools_last = last;
@@ -6691,7 +6714,8 @@ static void tools_item(uint16_t row, ui_item_t *it)
 					 TRN(TOOLS_ROW_USB_NETWORK, "USB network"), TRN(TOOLS_ROW_SFR, "Single-freq repeater"),
 					 TRN(TITLE_ROAMING, "Roaming"), TRN(TITLE_DIAGNOSTICS, "Diagnostics"), TRX(WORD_APRS, "APRS"),
 					 TRN(SATELLITE_2, "Satellite"), TRN(TOOLS_ROW_SHARES_RECEIVED, "Zones/Chs Received"),
-					 TRN(WX_TITLE, "Rooms") };
+					 TRN(WX_TITLE, "Rooms"), TRN(TITLE_BANDSCOPE, "Bandscope"),
+					 TRN(TOOLS_ROW_NEARBY, "Nearby scan") };
 	uint16_t i = tools_row(row);
 	if (i >= T_COUNT)
 		return;
@@ -6707,6 +6731,14 @@ static void tools_item(uint16_t row, ui_item_t *it)
 #endif
 	}
 #endif
+	// The bandscope has the 0 where neither of those two needs it
+	if (i == T_BANDSCOPE) {
+		num = CONFIG_YSF ? 0u : 10u;
+#if CONFIG_ZONE_SHARE
+		if (offer_waiting())
+			num = 0u;
+#endif
+	}
 	item_num(it, num);
 	sbuf_t b;
 	sb_init(&b, it->value, sizeof it->value);
@@ -6776,6 +6808,26 @@ static void tools_item(uint16_t row, ui_item_t *it)
 	}
 }
 
+#if CONFIG_NEARBY
+// Scan the located channels closest to us, or say why not (Tools > Nearby scan, or the Scan menu)
+static void nearby_go(void)
+{
+	switch (nearby_start(ui_st.now_ms)) {
+	case NEARBY_NO_POSITION: ui_toast(TR(NEARBY_WHY_NO_POSITION, "No position yet: see Tools > Position")); break;
+	case NEARBY_NO_CHANNELS: ui_toast(TR(NEARBY_WHY_NO_CHANNELS, "No channel has a location")); break;
+	case NEARBY_OK:
+#if CONFIG_DUAL_WATCH
+		if (ui_st.dual.on)
+			ui_dual_stop();
+#endif
+		ui_go_home();
+		radio_req_scan(RSCAN_NEARBY);
+		ui_toast(TR(NEARBY_TOAST_SCANNING, "Scanning the nearest channels"));
+		break;
+	}
+}
+#endif
+
 static void tools_select(uint16_t row, bool hold)
 {
 	(void)hold;
@@ -6783,9 +6835,14 @@ static void tools_select(uint16_t row, bool hold)
 	case T_SCAN:
 		if (!(feats() & UI_FEAT_SCAN)) {
 			ui_toast(TR(WHY_SCAN_NOT_IN_BUILD, "Scan: not in this build"));
+#if CONFIG_SCAN_LISTS
+		} else {
+			ui_push(SCR_SCAN_LISTS, 0);
+#else
 		} else {
 			ui_go_home();
 			ui_scan_toggle();	// says what scans: the zone, or the band in the VFO (dual watch ends)
+#endif
 		}
 		break;
 	case T_POSITION: ui_push(CONFIG_GPS_SKY ? SCR_GPS : SCR_INFO, INFO_POSITION); break;
@@ -6797,6 +6854,12 @@ static void tools_select(uint16_t row, bool hold)
 	case T_APRS: ui_push(SCR_APRS, 0); break;
 	case T_ZONE_OFFER: ui_push(SCR_OFFER, 0); break;
 	case T_SATELLITE: ui_push(SCR_SATELLITE_PASSES, 0); break;
+#if CONFIG_BANDSCOPE
+	case T_BANDSCOPE: ui_push(SCR_BANDSCOPE, 0); break;
+#endif
+#if CONFIG_NEARBY
+	case T_NEARBY: nearby_go(); break;
+#endif
 #if CONFIG_YSF
 	case T_ROOMS: ui_rooms_open(); break;
 #endif
@@ -6816,7 +6879,7 @@ static const ui_scr_def_t tools_screen = {
 
 typedef enum { ST_TOGGLE, ST_LIST, ST_NUMBER, ST_ACTION } set_type_t;
 enum { SA_DIAG, SA_FIRMWARE, SA_CODEPLUG, SA_RESET, SA_MY_RADIO, SA_CRASH, SA_LANGUAGE, SA_HARDWARE, SA_FIXED_POS,
-	SA_SAVE_GPS_POS, SA_DATA_SERVICES, SA_BL_TEST, SA_P25_TEST, SA_BLUETOOTH, SA_SIG_BEGIN, SA_SIG_END, SA_SIG_IDLE };	// signaling tone steps, by sig_event_t
+	SA_SAVE_GPS_POS, SA_DATA_SERVICES, SA_BL_TEST, SA_P25_TEST, SA_BLUETOOTH, SA_BATTERY, SA_SIG_BEGIN, SA_SIG_END, SA_SIG_IDLE };	// signaling tone steps, by sig_event_t
 
 typedef struct {
 	tr_id_t name;			// TRN; TR_NONE for a key's row (set_name)
@@ -6987,9 +7050,10 @@ static const tr_id_t n_keyfn_hold[] = { TRN(VALUE_DEFAULT, "Default"), TRN(KEYFN
 #endif
 };
 #endif
-static const int16_t v_updown[] = { 0, 1, 2 };
+static const int16_t v_updown[] = { UI_HOME_CHANNEL, UI_HOME_ZONE, UI_HOME_TALK, UI_HOME_SQUELCH, UI_HOME_POWER, UI_HOME_NONE };
 static const tr_id_t n_updown[] = { TRN(SET_VALUE_UPDOWN_CHANNEL, "Channel"), TRN(WORD_ZONE, "Zone"),
-	TRN(KEYFN_VALUE_TALK_TARGET, "Talk target") };
+	TRN(KEYFN_VALUE_TALK_TARGET, "Talk target"), TRN(SET_VALUE_UPDOWN_SQUELCH, "Squelch"),
+	TRN(KEYFN_VALUE_POWER_LEVEL, "Power level"), TRN(KEYFN_VALUE_NOTHING, "Nothing") };
 #if CONFIG_VFO
 // 1 step = 10 Hz
 static const int16_t v_step[] = { 0, 250, 500, 625,
@@ -7248,6 +7312,7 @@ static const set_item_t s_power[] = {
 	TOGGLE(TRN(LABEL_BATTERY_SAVER, "Battery saver"), NULL, UI_SET_BATTERY_SAVER),
 	LIST(TRN(SET_LABEL_AUTO_POWER_OFF, "Auto power off"), NULL, UI_SET_AUTO_OFF_MIN, v_autooff, n_autooff),
 	NUMBER(TRN(SET_LABEL_LOW_BATTERY_WARNING, "Low battery warning"), NULL, UI_SET_LOW_BATTERY, 5, 30, 5, "%"),
+	ACTION(TRN(SET_ROW_BATTERY, "Battery"), "battery level voltage charge percent", SA_BATTERY),	// shown only
 };
 #if CONFIG_KEY_ASSIGN
 // Settings > Keys: a row pair per key the board lets the user reassign, named as on the radio ("SK1", "SK1 hold")
@@ -7284,6 +7349,7 @@ static const set_item_t s_keys[] = {
 	NUMBER(TRN(SET_LABEL_LONG_PRESS_TIME, "Long press time"), NULL, UI_SET_LONG_PRESS_MS, 400, 1200, 100, " ms"),
 	NUMBER(TRN(SET_LABEL_KEY_REPEAT, "Key repeat"), NULL, UI_SET_REPEAT_MS, 60, 300, 20, " ms"),
 	LIST(TRN(SET_LABEL_UP_DOWN_ON_HOME, "Up/Down on Home"), NULL, UI_SET_UPDOWN_HOME, v_updown, n_updown),
+	LIST(TRN(SET_LABEL_KNOB_ON_HOME, "Knob on Home"), "channel knob encoder squelch", UI_SET_KNOB_HOME, v_updown, n_updown),
 #if CONFIG_KEY_ASSIGN
 #define KEY_ROWS(r) \
 	LIST(TR_NONE, "button programmable", UI_SET_KEY_FIRST + 2 * (r), v_keyfn_press, n_keyfn_press), \
@@ -7416,6 +7482,9 @@ static bool set_hidden(const set_item_t *s)
 #endif
 	if (s->type != ST_ACTION && s->id == UI_SET_VOLUME)
 		return !(feats() & UI_FEAT_VOLUME);	// a knob sets the volume on the other radios
+	if (s->type != ST_ACTION && s->id == UI_SET_KNOB_HOME)	// only a knob that turns freely, not a channel switch
+		return !(board.caps & CAP_ENCODER) ||
+		       (board.input != NULL && (board.input->encoder_limited || board.input->position != NULL));
 	if (s->type != ST_ACTION && s->id == UI_SET_KNOB_WHEN_LOCKED)
 		return board_no_key_lock() || !(feats() & UI_FEAT_VOLUME_KNOB);	// only where the MCU reads the knob
 	if (s->type != ST_ACTION && (s->id == UI_SET_AUTO_LOCK_S || s->id == UI_SET_PTT_LOCKED))
@@ -7432,8 +7501,8 @@ static bool set_hidden(const set_item_t *s)
 #endif
 	if (s->type != ST_ACTION && s->id == UI_SET_REF_TRIM)
 		return !(feats() & UI_FEAT_REF_TRIM);	// only a radio whose board has the trim
-	return !board_has_battery() && s->type != ST_ACTION &&
-	       (s->id == UI_SET_BATTERY_SAVER || s->id == UI_SET_LOW_BATTERY);
+	return !board_has_battery() && (s->type == ST_ACTION ? s->id == SA_BATTERY :
+	       s->id == UI_SET_BATTERY_SAVER || s->id == UI_SET_LOW_BATTERY);
 }
 
 // The i-th setting of group g that this radio has, NULL past the end
@@ -7738,8 +7807,8 @@ static const set_item_t *set_item_at(uint16_t i)
 }
 
 #if CONFIG_KEY_ASSIGN
-// A home key left at Default (P1, P2: board.home_keys) does on Home what its arrow does there: the zone. Say that
-// instead of "Default". NULL for any other key or value
+// A home key left at Default (P1, P2: board.home_keys) does on Home what the key map gives it: the zone for an arrow, or
+// quick settings or the actions. Say that instead of "Default". NULL for any other key or value
 static const char *home_key_default(uint8_t id, int32_t v)
 {
 	uint8_t k = (uint8_t)(id - UI_SET_KEY_FIRST);
@@ -7755,6 +7824,10 @@ static const char *home_key_default(uint8_t id, int32_t v)
 			return TR(KEYFN_VALUE_PREV_ZONE, "Prev zone");
 		if (a == ACT_NAV_RIGHT || a == ACT_USER_4 || a == ACT_ZONE_UP)
 			return TR(KEYFN_VALUE_NEXT_ZONE, "Next zone");
+		if (a == ACT_QUICK && !(k & 1u))
+			return TR(KEYFN_VALUE_QUICK_SETTINGS, "Quick settings");
+		if (a == ACT_CONTEXT && !(k & 1u))
+			return TR(KEYFN_VALUE_ACTIONS, "Actions");
 	}
 	return NULL;
 }
@@ -7932,6 +8005,23 @@ static void set_range(const set_item_t *s, int32_t *lo, int32_t *hi)
 	}
 }
 
+// The battery's level and voltage, "84%  7.9V" (the percentage alone on a radio that gives no voltage)
+static void battery_text(char *buf, uint8_t len)
+{
+	const uint16_t mv = ui_view()->battery_mv;
+	sbuf_t b;
+	sb_init(&b, buf, len);
+	sb_u32(&b, ui_st.battery_pct, 1);
+	sb_chr(&b, '%');
+	if (mv != 0) {
+		sb_str(&b, "  ");
+		sb_u32(&b, (mv + 50u) / 1000u, 1);
+		sb_chr(&b, '.');
+		sb_u32(&b, (mv + 50u) / 100u % 10u, 1);
+		sb_chr(&b, 'V');
+	}
+}
+
 static void group_item(uint16_t i, ui_item_t *it)
 {
 	const set_item_t *s = set_item_at(i);
@@ -7943,6 +8033,8 @@ static void group_item(uint16_t i, ui_item_t *it)
 		set_value_text(s, edit ? set_value : ui_svc_setting_get(s->id), it->value, sizeof it->value);
 	else if (s->id == SA_LANGUAGE)
 		str_copy(it->value, sizeof it->value, lang_name(lang_current()));
+	else if (s->id == SA_BATTERY)
+		battery_text(it->value, sizeof it->value);
 #if CONFIG_SIG_TONES
 	else if (s->id >= SA_SIG_BEGIN && s->id <= SA_SIG_IDLE)
 		sc_summary(it->value, sizeof it->value, (uint8_t)(s->id - SA_SIG_BEGIN));
@@ -8028,6 +8120,12 @@ static void group_select(uint16_t i, bool hold)
 				ui_toast(TR(WHY_DIAGNOSTICS_NOT_IN_BUILD, "Diagnostics: not in this build"));
 			break;
 		case SA_FIRMWARE: ui_push(SCR_ABOUT, 0); break;
+		case SA_BATTERY: {	// nothing to change: the reading again
+			char text[16];
+			battery_text(text, sizeof text);
+			ui_toast(text);
+			break;
+		}
 		case SA_CODEPLUG: ui_push(SCR_INFO, INFO_CODEPLUG); break;
 		case SA_MY_RADIO: ui_push(SCR_DMR_ID, 0); break;
 #if CONFIG_BENCH_DIAG && CONFIG_P25
@@ -8445,6 +8543,345 @@ static const ui_scr_def_t picker_screen = {
 	.target = picker_target, .enter = picker_enter, .title = picker_title,
 };
 
+#if CONFIG_SCAN_LISTS
+// ======================= The Scan menu (Tools > Scan) =======================
+// Everything a scan can run over: "Stop scan" while one runs, the zone (the band in the VFO), the nearest channels, the
+// codeplug's scan lists in slot order, then "New list". OK scans the row; # (or holding OK) opens a list to edit: its
+// channels under "Add channel", which lists every stored channel it doesn't hold, and "Rename". The channel in use
+// plays no part, as a scan changes it. A new list is stored with its first channel or its name
+
+static uint8_t sl_used[CODEPLUG_SCAN_LISTS / 8];	// the slots in use, read on entry and after a change
+static zone_t sl_z;					// the list being edited (the frame's arg is its slot)
+static uint8_t sl_scanned;				// the slot scanned last
+static bool sl_stop;	// "Stop scan" is on show: fixed on entry, so no row moves under a key press
+
+typedef enum { SLR_STOP, SLR_ZONE, SLR_NEARBY, SLR_LIST, SLR_NEW } sl_row_t;
+
+static void sl_enter(void)
+{
+	(void)codeplug_scan_lists(sl_used);
+	sl_stop = ui_st.scanning;
+}
+
+// What row i is; a list's slot in slot
+static sl_row_t sl_row(uint16_t i, uint8_t *slot)
+{
+	uint8_t s = 0;
+	if (sl_stop && i-- == 0)
+		return SLR_STOP;
+	if (i-- == 0)
+		return SLR_ZONE;
+	if (CONFIG_NEARBY && i-- == 0)
+		return SLR_NEARBY;
+	while (s < CODEPLUG_SCAN_LISTS && ((sl_used[s / 8u] >> (s % 8u) & 1u) == 0 || i-- != 0))
+		s++;
+	*slot = s;
+	return s < CODEPLUG_SCAN_LISTS ? SLR_LIST : SLR_NEW;
+}
+
+static uint16_t sl_count(void)
+{
+	uint16_t n = (uint16_t)(2u + (sl_stop ? 1u : 0u) + (CONFIG_NEARBY ? 1u : 0u));	// the zone and New list
+	for (uint8_t s = 0; s < CODEPLUG_SCAN_LISTS; s++)
+		n += sl_used[s / 8u] >> (s % 8u) & 1u;
+	return n;
+}
+
+// The digit that picks row i, the same whether or not a scan runs or this build has the nearby scan: 0 Stop scan,
+// 1 the zone, 2 Nearby, then the lists and New list (none past the 9)
+static uint16_t sl_num(uint16_t i, sl_row_t row)
+{
+	const uint16_t n = (uint16_t)(i + 1u - (sl_stop ? 1u : 0u) + (CONFIG_NEARBY ? 0u : 1u));
+	return row == SLR_STOP ? 10u : row == SLR_ZONE ? 1u : n <= 9u ? n : 0u;
+}
+
+static void sl_item(uint16_t i, ui_item_t *it)
+{
+	const radio_view_t *v = ui_view();
+	uint8_t slot = 0;
+	sbuf_t b;
+	const sl_row_t row = sl_row(i, &slot);
+	item_num(it, sl_num(i, row));
+	switch (row) {
+	case SLR_STOP: str_copy(it->label, sizeof it->label, TR(SCAN_ROW_STOP, "Stop scan")); break;
+	case SLR_ZONE:
+		str_copy(it->label, sizeof it->label, v->vfo ? TR(SCAN_ROW_BAND, "This band") : TR(SCAN_ROW_ZONE, "This zone"));
+		// Its name where there is room for both (view.zone_name may be a list's)
+		if (!v->vfo && codeplug_zone(v->zone_index, &ui_tmp_zone) &&
+		    gfx_text_width(ui_layout.small, it->label) + gfx_text_width(ui_layout.small, ui_tmp_zone.name) +
+		    4 * ui_layout.small->w <= gfx_width())	// the gap, and the row's number
+			str_copy(it->value, sizeof it->value, ui_tmp_zone.name);
+		break;
+	case SLR_NEARBY: str_copy(it->label, sizeof it->label, TR(SCAN_ROW_NEARBY, "Nearby")); break;
+	case SLR_NEW: str_copy(it->label, sizeof it->label, TR(SCANLIST_ROW_NEW, "New list")); break;
+	case SLR_LIST:
+		if (!codeplug_scan_list(slot, &ui_tmp_zone))
+			break;
+		str_copy(it->label, sizeof it->label, ui_tmp_zone.name);
+		sb_init(&b, it->value, sizeof it->value);
+		sb_u32(&b, ui_tmp_zone.count, 1);
+		sb_str(&b, TR(UNIT_CH, " ch"));
+		break;
+	}
+}
+
+// Open the list to edit; the "New list" row: the first free slot, still empty. Nothing to edit on the others
+static void sl_context(uint16_t i)
+{
+	uint8_t slot = 0;
+	const sl_row_t row = sl_row(i, &slot);
+	if (row != SLR_LIST && row != SLR_NEW)
+		return;
+	if (row == SLR_NEW) {
+		slot = 0;
+		while (slot < CODEPLUG_SCAN_LISTS && (sl_used[slot / 8u] >> (slot % 8u) & 1u) != 0)
+			slot++;
+		if (slot == CODEPLUG_SCAN_LISTS) {
+			ui_toast(TR(SCANLIST_WHY_NONE_FREE, "No room for another list"));
+			return;
+		}
+	}
+	ui_push(SCR_SCAN_LIST, slot);
+}
+
+// Scan the zone itself (or the VFO's band), also from a list the radio is on
+static void sl_scan_zone(void)
+{
+	const bool vfo = ui_view()->vfo;
+	ui_go_home();
+	radio_req_scan(vfo ? RSCAN_VFO : RSCAN_ZONE);
+	ui_toast(vfo ? TR(SCAN_TOAST_SCANNING_BAND, "Scanning the band") : TR(SCAN_TOAST_SCANNING_ZONE, "Scanning this zone"));
+}
+
+static void sl_select(uint16_t i, bool hold)
+{
+	uint8_t slot = 0;
+	const sl_row_t row = sl_row(i, &slot);
+	if (row == SLR_NEW || (row == SLR_LIST && hold)) {
+		sl_context(i);
+		return;
+	}
+	if (row == SLR_STOP) {
+		ui_svc_scan(false);
+		ui_st.scanning = false;
+		ui_go_home();
+		ui_toast(TR(SCAN_TOAST_STOPPED, "Scan stopped"));
+		return;
+	}
+#if CONFIG_NEARBY
+	if (row == SLR_NEARBY) {
+		nearby_go();
+		return;
+	}
+#endif
+	if (row == SLR_LIST && (!codeplug_scan_list(slot, &ui_tmp_zone) || ui_tmp_zone.count < 2)) {
+		ui_toast(TR(SCANLIST_WHY_TWO, "A scan needs 2 channels"));
+		return;
+	}
+#if CONFIG_DUAL_WATCH
+	if (ui_st.dual.on)
+		ui_dual_stop();
+#endif
+	if (row == SLR_ZONE) {
+		sl_scan_zone();
+		return;
+	}
+	sl_scanned = slot;
+	ui_go_home();
+	radio_req_scan_list(slot);
+	ui_toast(TR(SCANLIST_TOAST_SCANNING, "Scanning the list"));
+}
+
+static const char *sl_hint(void)
+{
+	uint8_t slot = 0;
+	switch (sl_row(ui_frame()->focus, &slot)) {
+	case SLR_STOP: return TR(SCAN_HINT_STOP, "OK stop  Back");
+	case SLR_LIST: return TR(SCANLIST_HINT, "OK scan  # edit");
+	case SLR_NEW: return TR(SCANLIST_HINT_NEW, "OK new list  Back");
+	default: return TR(SCAN_HINT_START, "OK scan  Back");
+	}
+}
+
+static const ui_scr_def_t scan_lists_screen = {
+	.name = "scan-menu", .flags = SF_LIST | SF_NUMBERED | SF_FIELD | SF_HINT_FN, .prefix = TRN(WORD_SCAN, "Scan"),
+	.hint_fn = sl_hint,
+	.count = sl_count, .item = sl_item, .select = sl_select, .context = sl_context, .enter = sl_enter,
+};
+
+// --- One list: "Add channel" and "Rename", then its channels; OK on one takes it out ---
+#define SLE_CH	2u	// the first channel's row
+static char sl_name[CODEPLUG_SCAN_LIST_NAME + 1];	// the name being typed
+
+static void sle_read(void)
+{
+	if (!codeplug_scan_list((uint8_t)ui_frame()->arg, &sl_z)) {	// a new list: nothing stored yet
+		memset(&sl_z, 0, sizeof sl_z);
+		str_copy(sl_z.name, sizeof sl_z.name, TR(SCANLIST_ROW_NEW, "New list"));
+	}
+}
+
+static uint16_t sle_count(void) { return (uint16_t)(SLE_CH + sl_z.count); }
+static const char *sle_title(void) { return sl_z.name; }
+
+static void sle_item(uint16_t i, ui_item_t *it)
+{
+	channel_t *const ch = &ui_tmp_ch;
+	if (i < SLE_CH) {
+		str_copy(it->label, sizeof it->label, i == 0 ? TR(ZONE_ROW_ADD_CHANNEL, "Add channel") :
+			TR(ZONE_ROW_RENAME, "Rename"));
+		item_num(it, (uint16_t)(i + 1u));	// not the channels: a digit would take one out
+		return;
+	}
+	if (i - SLE_CH >= sl_z.count)
+		return;
+	const uint16_t num = sl_z.channels[i - SLE_CH];
+	if (!codeplug_channel(num, ch))
+		return;
+	ch_label(num, ch->name, it->label, sizeof it->label);
+	sbuf_t b;
+	sb_init(&b, it->value, sizeof it->value);
+	sb_channel_row(&b, num, ch);
+}
+
+static void sle_toggle(uint16_t num)
+{
+	if (!ui_svc_scan_list_toggle((uint8_t)ui_frame()->arg, num))
+		ui_toast(TR(TOAST_BUSY_SAVING, "Busy saving: try again"));
+}
+
+static void sle_named(void)
+{
+	if (sl_name[0] == 0)
+		ui_toast(TR(TOAST_NAME_FIRST, "Give it a name first"));
+	else if (!ui_svc_scan_list_rename((uint8_t)ui_frame()->arg, sl_name))
+		ui_toast(TR(TOAST_BUSY_SAVING, "Busy saving: try again"));
+}
+
+static void sle_select(uint16_t i, bool hold)
+{
+	(void)hold;
+	if (i == 0)
+		ui_push(SCR_SCAN_PICK, ui_frame()->arg);
+	else if (i == 1) {
+		const uint8_t slot = (uint8_t)ui_frame()->arg;
+		const bool stored = (sl_used[slot / 8u] >> (slot % 8u) & 1u) != 0;
+		str_copy(sl_name, sizeof sl_name, stored ? sl_z.name : "");	// a new list: its first name
+		ui_text_open(sl_name, CODEPLUG_SCAN_LIST_NAME);
+		text_done = sle_named;
+	} else if (i - SLE_CH < sl_z.count)
+		sle_toggle(sl_z.channels[i - SLE_CH]);
+}
+
+static const char *sle_hint(void)
+{
+	return ui_frame()->focus == 0 ? TR(SCANLIST_HINT_ADD, "OK add  Back") :
+		ui_frame()->focus == 1 ? TR(SCANLIST_HINT_RENAME, "OK rename  Back") : TR(SCANLIST_HINT_REMOVE, "OK remove  Back");
+}
+
+static const ui_scr_def_t scan_list_screen = {
+	.name = "scan-list", .flags = SF_LIST | SF_NUMBERED | SF_HINT_FN, .hint_fn = sle_hint,
+	.count = sle_count, .item = sle_item, .select = sle_select, .title = sle_title, .enter = sle_read,
+};
+
+// --- Add channel: the stored channels the list doesn't hold (raw r: channel r + 1). It stays open to add more ---
+static uint16_t slp_raw_count(void)
+{
+	sle_read();
+	return codeplug_channel_count();
+}
+
+static bool slp_raw_label(uint16_t raw, char *buf, uint8_t len)
+{
+	const uint16_t num = (uint16_t)(raw + 1u);
+	char name[CODEPLUG_NAME_LEN + 1];
+	if (zone_list_find(&sl_z, num) >= 0 || !codeplug_channel_name(num, name))
+		return false;
+	ch_label(num, name, buf, len);
+	return true;
+}
+
+static bool slp_raw_used(uint16_t raw)
+{
+	const uint16_t num = (uint16_t)(raw + 1u);
+	return zone_list_find(&sl_z, num) < 0 && codeplug_channel_used(num);
+}
+
+static void slp_raw_each(ui_raw_fn fn, void *ctx, bool labels)
+{
+	sle_read();
+	ch_rows(0, &sl_z, fn, ctx, labels);
+}
+
+static void slp_item(uint16_t i, ui_item_t *it)
+{
+	channel_t *const ch = &ui_tmp_ch;
+	const uint16_t num = (uint16_t)(ui_filter_raw(i) + 1u);
+	if (!codeplug_channel(num, ch))
+		return;
+	ch_label(num, ch->name, it->label, sizeof it->label);
+	sbuf_t b;
+	sb_init(&b, it->value, sizeof it->value);
+	sb_channel_row(&b, num, ch);
+}
+
+static void slp_select(uint16_t i, bool hold)
+{
+	(void)hold;
+	sle_toggle((uint16_t)(ui_filter_raw(i) + 1u));
+}
+
+static const ui_scr_def_t scan_pick_screen = {
+	.name = "scan-pick", .flags = SF_LIST | SF_FILTER, .prefix = TRN(ZONE_TITLE_ADD_CHANNEL, "Add Channel"),
+	.hint = TRN(ZONE_HINT_ADD_CHANNEL, TEXT_ALT_OPEN "OK add  0-9 find  Back"
+		TEXT_ALT_NEXT "OK add  Back" TEXT_ALT_CLOSE),
+	.empty = TRN(ZONE_EMPTY_ALL_CHANNELS_IN, "Every channel is in it"),
+	.count = ui_filter_count, .item = slp_item, .select = slp_select,
+	.filter = &(const ui_filter_def_t){ .raw_count = slp_raw_count, .raw_label = slp_raw_label,
+		.raw_each = slp_raw_each, .raw_used = slp_raw_used },
+};
+
+// A change was written (or not): say so, and show it on the screens it is on
+void ui_scan_list_done(uint8_t slot, codeplug_list_t did)
+{
+	static char msg[40];
+	sbuf_t b;
+	if (did == CODEPLUG_LIST_FAILED || did == CODEPLUG_LIST_FULL) {
+		ui_toast(did == CODEPLUG_LIST_FULL ? TR(SCANLIST_WHY_FULL, "The list is full") :
+			TR(SCANLIST_WHY_NOT_SAVED, "Couldn't save the list"));
+		return;
+	}
+	sl_enter();
+	ui_frame_t *f = ui_frame();
+	if (f->scr == SCR_SCAN_PICK) {
+		const bool typed = ui_filter_text()[0] != 0;
+		ui_filter_reset();		// a search that found the channel starts over; a scrolled list stays put
+		if (typed)
+			f->focus = f->top = 0;
+		else if (f->focus >= ui_filter_count())
+			f->focus = ui_filter_count() > 0 ? (uint16_t)(ui_filter_count() - 1u) : 0;
+	} else if (f->scr == SCR_SCAN_LIST) {
+		sle_read();
+		if (f->focus >= sle_count())
+			f->focus = (uint16_t)(sle_count() - 1u);
+	}
+	const radio_view_t *v = ui_view();
+	if (v->list == RADIO_LIST_SCAN && v->scan != 0 && sl_scanned == slot)
+		radio_req_scan_list(slot);	// the scan under this screen goes on with the list as it is now
+	ui_dirty();
+	if (did == CODEPLUG_LIST_RENAMED) {
+		ui_toast(TR(ZONE_TOAST_RENAMED, "Renamed"));
+		return;
+	}
+	sb_init(&b, msg, sizeof msg);
+	sb_str(&b, did == CODEPLUG_LIST_ADDED ? TR(SCANLIST_TOAST_ADDED, "Added to ") :
+		TR(SCANLIST_TOAST_REMOVED, "Removed from "));
+	if (codeplug_scan_list(slot, &ui_tmp_zone))
+		sb_str(&b, ui_tmp_zone.name);
+	ui_toast(msg);
+}
+#endif
+
 // ======================= Scan: what to do with the channel that stopped it =======================
 
 static uint16_t scan_count(void) { return 3; }
@@ -8585,6 +9022,9 @@ static const ui_scr_def_t cpf_screen = {
 	.count = cpf_count, .item = cpf_item, .select = cpf_select, .body = cpf_body,
 };
 
+#if CONFIG_BANDSCOPE
+extern const ui_scr_def_t ui_bandscope_screen;	// ui_bandscope.c
+#endif
 const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 	[SCR_HOME] = &home_screen, [SCR_QUICK] = &quick_screen, [SCR_HUB] = &hub_screen,
 	[SCR_FIND] = &ui_find_screen, [SCR_ACTIONS] = &actions_screen, [SCR_CONTACTS] = &contacts_screen,
@@ -8614,6 +9054,16 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 #endif
 #if CONFIG_BENCH_DIAG && CONFIG_P25 && CONFIG_UI_SETTINGS
 	[SCR_P25_TEST] = &p25_test_screen,
+#endif
+#if CONFIG_SCAN_LISTS
+	[SCR_SCAN_LISTS] = &scan_lists_screen, [SCR_SCAN_LIST] = &scan_list_screen,
+	[SCR_SCAN_PICK] = &scan_pick_screen,
+#endif
+#if CONFIG_BANDSCOPE
+	[SCR_BANDSCOPE] = &ui_bandscope_screen,
+#endif
+#if CONFIG_APRS_RADAR
+	[SCR_APRS_RADAR] = &ui_radar_screen,
 #endif
 #if CONFIG_BACKLIGHT_TEST
 	[SCR_BL_TEST] = &bl_test_screen,

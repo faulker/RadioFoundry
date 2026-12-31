@@ -26,6 +26,7 @@
 #include "input/input.h"
 #include "radio/tones.h"
 #include "config.h"
+#include "radio/nearby.h"
 #include "codeplug/codeplug_modes.h"	// CODEPLUG_KIND_NONE
 #if CONFIG_BT
 #include "bt/bt.h"
@@ -40,7 +41,7 @@
 #include "dmr/sfr.h"
 #endif
 
-#define UI_STACK_MAX		6
+#define UI_STACK_MAX		(6 + CONFIG_APRS_RADAR)	// Home .. Stations heard, the radar, the station picked there
 #define TOAST_MS		1800
 #define VOLUME_MS		3000	// the volume screen closes this long after the last key, the knob's bar after its last turn
 #define ENTRY_TIMEOUT_MS	10000
@@ -167,7 +168,7 @@ static void update_focus_target(void)
 		ui_svc_focus_target(0, false);
 }
 
-#if CONFIG_BACKLIGHT_TEST || CONFIG_SATELLITE_TLE
+#if CONFIG_BACKLIGHT_TEST || CONFIG_SATELLITE_TLE || CONFIG_BANDSCOPE
 // Screens from the top down to stack level `from` leave the stack: each runs its leave hook (the backlight tests give
 // the light back)
 static void left(uint8_t from)
@@ -1103,6 +1104,10 @@ static void zone_step(int dir)
 	if (ui_dual_zone_step(dir))	// dual watch: the selected channel's zone, and the watch goes on
 		return;
 #endif
+	if (view->list && !view->vfo) {	// from a scan's own list: back to the zone before it
+		zone_go(view->zone_index, false);
+		return;
+	}
 	uint16_t n = codeplug_zone_count();
 	if (n < 2) {
 		ui_toast(TR(ZONE_TOAST_ONLY_ONE, "Only one zone"));
@@ -1229,6 +1234,46 @@ bool ui_talk_step(int dir)
 }
 #endif
 
+// What Settings > Keys > Up/Down on Home and Knob on Home give them, n steps in dir. false: the channel (the default),
+// also where the function has no meaning (the zone in the VFO, the talk target off DMR, the squelch off FM)
+bool ui_home_step(bool knob, int8_t dir, int n)
+{
+	static char msg[24];
+	sbuf_t b;
+	switch (knob ? ui_st.knob : ui_st.updown) {
+	case UI_HOME_ZONE:
+		if (view->vfo)
+			return false;
+		zone_step(dir);
+		return true;
+#if CONFIG_DMR
+	case UI_HOME_TALK:
+		return !view->vfo && view->ch.mode == RADIO_MODE_DMR && ui_talk_step(dir);
+#endif
+	case UI_HOME_SQUELCH: {
+		if (view->ch.mode != RADIO_MODE_FM)
+			return false;
+		int s = view->squelch + dir * n;
+		s = s < 0 ? 0 : s > 9 ? 9 : s;
+		for (int i = s - view->squelch; i != 0; i -= dir)
+			radio_req_squelch(dir);
+		sb_init(&b, msg, sizeof msg);	// not every Home layout has room for the level
+		sb_str(&b, TR(HOME_TOAST_SQUELCH, "Squelch "));
+		sb_u32(&b, (uint32_t)s, 1);
+		ui_toast(msg);
+		return true;
+	}
+	case UI_HOME_POWER:	// stops at the lowest and the highest: a turn too far doesn't go round to full power
+		if (dir > 0 ? view->power + 1u < board.power_count : view->power > 0)
+			radio_req_power(dir);
+		return true;
+	case UI_HOME_NONE:
+		return true;
+	default:
+		return false;
+	}
+}
+
 bool ui_home_key(const input_event_t *ev)
 {
 #if CONFIG_DUAL_WATCH
@@ -1240,17 +1285,9 @@ bool ui_home_key(const input_event_t *ev)
 	if (is_nav(ev)) {
 		if (ui_st.entry)
 			entry_cancel();
-		// Settings > Keys > Up/Down on Home: the channel (default), the zone, or the talk target (DMR channels). The
-		// arrow keys only: the channel knob always steps the channel, so the two can do different jobs (#25)
-		bool arrows = ev->action != ACT_ENC_STEP;
-		if (arrows && !view->vfo && ui_st.updown == 1) {
-			zone_step(nav_dir(ev));
+		// Settings > Keys: the arrow keys and the knob each have their own function, so they can do different jobs (#25)
+		if (ui_home_step(ev->action == ACT_ENC_STEP, nav_dir(ev), steps(ev)))
 			return true;
-		}
-#if CONFIG_DMR
-		if (arrows && !view->vfo && ui_st.updown == 2 && view->ch.mode == RADIO_MODE_DMR && ui_talk_step(nav_dir(ev)))
-			return true;
-#endif
 		for (int i = steps(ev); i > 0; i--) {
 			if (view->vfo)
 				radio_req_vfo_step(nav_dir(ev));
@@ -1719,14 +1756,16 @@ static void quick_activate(int tile)
 		break;
 #endif
 	case QT_POWER: {
-		// A cycle tile over three steps, low / the board's default / high (or the second level when the
-		// default is lowest or highest and at least three levels exist), each press the next one up, wrapping
-		// (information-architecture.md 5). Other levels come from the channel
+		// A cycle tile, each press the next one up, wrapping (information-architecture.md 5): every level where the
+		// board has at most four; with more, three steps, low / the board's default (or the second level when the
+		// default is lowest or highest) / high, and the other levels come from the channel
 		uint8_t hi = board.power_count ? (uint8_t)(board.power_count - 1u) : 0;
 		uint8_t mid = board.power_default;
 		if (board.power_count >= 3u && (mid == 0 || mid >= hi))
 			mid = 1u;
 		uint8_t next = view->power < mid ? mid : view->power < hi ? hi : 0;
+		if (board.power_count <= 4u)
+			next = view->power < hi ? (uint8_t)(view->power + 1u) : 0;
 		for (int n = next - view->power; n != 0; n += n > 0 ? -1 : 1)
 			radio_req_power(n > 0 ? 1 : -1);
 		static char msg[16];
@@ -2160,7 +2199,7 @@ void ui_app_init(const radio_view_t *v)
 		ui_svc_apply(id, ui_svc_setting_get(id));
 	static const uint8_t ui_ids[] = { UI_SET_HINTS, UI_SET_LARGE_TEXT, UI_SET_AUTO_LOCK_S, UI_SET_BRIGHTNESS,
 					  UI_SET_ALIAS_SHOW, UI_SET_PTT_LOCKED, UI_SET_HEAR_ALL_DEFAULT, UI_SET_MESSAGE_TONE,
-					  UI_SET_UPDOWN_HOME, UI_SET_LABEL_FIRST, UI_SET_LOW_BATTERY, UI_SET_AUTO_OFF_MIN, UI_SET_THEME, UI_SET_ACCENT,
+					  UI_SET_UPDOWN_HOME, UI_SET_KNOB_HOME, UI_SET_LABEL_FIRST, UI_SET_LOW_BATTERY, UI_SET_AUTO_OFF_MIN, UI_SET_THEME, UI_SET_ACCENT,
 					  UI_SET_STRIP, UI_SET_VIBRATE, UI_SET_VOLUME, UI_SET_LANGUAGE,
 					  UI_SET_KNOB_WHEN_LOCKED,
 #if CONFIG_DUAL_WATCH
@@ -2246,7 +2285,8 @@ void ui_apply_setting(uint8_t id, int32_t v)
 		ui_st.knob_lock = v == 0;	// Off: the knob does nothing while the keys are locked
 		ui_svc_volume_hold(ui_st.locked && ui_st.knob_lock);
 		break;
-	case UI_SET_UPDOWN_HOME: ui_st.updown = (uint8_t)(v >= 0 && v <= 2 ? v : 0); break;
+	case UI_SET_UPDOWN_HOME: ui_st.updown = (uint8_t)(v >= 0 && v < UI_HOME_COUNT ? v : 0); break;
+	case UI_SET_KNOB_HOME: ui_st.knob = (uint8_t)(v >= 0 && v < UI_HOME_COUNT ? v : 0); break;
 	case UI_SET_LABEL_FIRST: ui_st.label_first = v != 0; break;
 	case UI_SET_LOW_BATTERY: ui_st.low_batt_pct = (uint8_t)(v >= 0 && v <= 50 ? v : 15); batt_warned = false; break;
 	case UI_SET_AUTO_OFF_MIN: ui_st.auto_off_min = clamp_u16(v); off_warned = false; break;
@@ -2362,8 +2402,12 @@ void ui_app_key(const input_event_t *ev)
 #if CONFIG_DMR
 	if (ev->action == ACT_MONITOR && ev->gesture == GESTURE_DOWN)
 		dmon_at_press = view->dmr.hear_all_latch;
+	bool scope = false;	// the bandscope's Monitor key listens at its cursor
+#if CONFIG_BANDSCOPE
+	scope = stack[sp].scr == SCR_BANDSCOPE;
+#endif
 	if (ev->action == ACT_MONITOR && ev->gesture == GESTURE_UP && ev->value == 0 &&
-	    view->ch.mode == RADIO_MODE_DMR && !view->monitor)
+	    view->ch.mode == RADIO_MODE_DMR && !view->monitor && !scope)
 		ui_toast(dmon_text(!dmon_at_press));
 #endif
 	if (ev->gesture == GESTURE_LONG && ev->value != 0 && view->ch.mode != RADIO_MODE_DMR)
@@ -2794,6 +2838,12 @@ __attribute__((noinline)) bool ui_app_tick(const radio_view_t *v, uint32_t now_m
 #if CONFIG_ZONE_EDIT
 	ui_svc_zone_poll();
 #endif
+#if CONFIG_SCAN_LISTS
+	ui_svc_scan_lists_poll();
+#endif
+#if CONFIG_NEARBY
+	nearby_tick(v->list == RADIO_LIST_NEARBY && v->scan != 0, now_ms);
+#endif
 #if CONFIG_SATELLITE_TLE
 	ui_svc_satellite_poll();
 	ui_satellite_passes_tick();
@@ -3063,6 +3113,9 @@ __attribute__((noinline)) bool ui_app_tick(const radio_view_t *v, uint32_t now_m
 	battery_tick(v);
 	// A banner's countdown ticks; one that waits for the user has none
 	bool fast = v->state == RS_TX || stack[sp].scr == SCR_DIAG || (ui_st.banner.kind != UI_BANNER_NONE && !ui_st.banner.hold);
+#if CONFIG_BANDSCOPE
+	fast = fast || stack[sp].scr == SCR_BANDSCOPE;
+#endif
 #if CONFIG_SUPPORT_INFO
 	fast = fast || (stack[sp].scr == SCR_ABOUT && ui_about_busy());	// each redraw hashes a step of the image
 #endif

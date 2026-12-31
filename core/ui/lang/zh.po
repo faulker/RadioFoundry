@@ -414,17 +414,17 @@ msgctxt "WHY_SCAN_NOT_IN_BUILD"
 msgid "Scan: not in this build"
 msgstr "扫描：本版本无"
 
-#: core/ui/ui_app.c
+#: core/ui/ui_app.c core/ui/ui_menus.c
 msgctxt "SCAN_TOAST_STOPPED"
 msgid "Scan stopped"
 msgstr "扫描已停止"
 
-#: core/ui/ui_app.c
+#: core/ui/ui_app.c core/ui/ui_menus.c
 msgctxt "SCAN_TOAST_SCANNING_BAND"
 msgid "Scanning the band"
 msgstr "正在扫描频段"
 
-#: core/ui/ui_app.c
+#: core/ui/ui_app.c core/ui/ui_menus.c
 msgctxt "SCAN_TOAST_SCANNING_ZONE"
 msgid "Scanning this zone"
 msgstr "正在扫描区域"
@@ -448,6 +448,11 @@ msgstr "暂无可跳过"
 msgctxt "TALK_TOAST_DEFAULT"
 msgid "Default: "
 msgstr "默认： "
+
+#: core/ui/ui_app.c
+msgctxt "HOME_TOAST_SQUELCH"
+msgid "Squelch "
+msgstr "静噪 "
 
 #: core/ui/ui_app.c
 msgctxt "DIAL_TOAST_SPEED_DIAL"
@@ -1059,12 +1064,17 @@ msgctxt "APRS_TITLE_HEARD"
 msgid "Heard"
 msgstr "收到"
 
+#: core/ui/ui_aprs.c
+msgctxt "APRS_HINT_HEARD"
+msgid "OK open  0 radar"
+msgstr "OK 打开  0 方位"
+
 #: core/ui/ui_aprs.c core/ui/ui_menus.c core/ui/ui_screens.c
 msgctxt "HINT_BACK"
 msgid "Back"
 msgstr "返回"
 
-#: core/ui/ui_aprs.c
+#: core/ui/ui_aprs.c core/ui/ui_radar.c
 msgctxt "APRS_EMPTY_NOTHING_HEARD"
 msgid "Nothing heard yet"
 msgstr "尚未收到"
@@ -1123,6 +1133,46 @@ msgstr "数据包"
 msgctxt "HINT_OK_CHOOSE_BACK"
 msgid "OK choose  Back"
 msgstr "OK 选  返回"
+
+#: core/ui/ui_bandscope.c
+msgctxt "BANDSCOPE_BAD_RANGE"
+msgid "The stop must be above the start"
+msgstr "停止频率应高于开始频率"
+
+#: core/ui/ui_bandscope.c core/ui/ui_menus.c
+msgctxt "TITLE_BANDSCOPE"
+msgid "Bandscope"
+msgstr "频段"
+
+#: core/ui/ui_bandscope.c
+msgctxt "BANDSCOPE_STOP"
+msgid "Stop "
+msgstr "停止 "
+
+#: core/ui/ui_bandscope.c
+msgctxt "BANDSCOPE_START"
+msgid "Start "
+msgstr "开始 "
+
+#: core/ui/ui_bandscope.c
+msgctxt "BANDSCOPE_STOPPED"
+msgid "Stopped"
+msgstr "已停止"
+
+#: core/ui/ui_bandscope.c
+msgctxt "BANDSCOPE_LISTENING"
+msgid "Listening"
+msgstr "监听中"
+
+#: core/ui/ui_bandscope.c
+msgctxt "BANDSCOPE_HINT_RANGE"
+msgid "Six digits each: 446000"
+msgstr "输入六位数字: 446000"
+
+#: core/ui/ui_bandscope.c
+msgctxt "BANDSCOPE_HINT"
+msgid "2 8 zoom  0 hear  # range"
+msgstr "2 8 缩放 0 收听 # 范围"
 
 #: core/ui/ui_bt.c
 msgctxt "BT_KIND_DEVICE"
@@ -2720,6 +2770,11 @@ msgid "Battery saver"
 msgstr "省电"
 
 #: core/ui/ui_menus.c
+msgctxt "CHAN_LABEL_APRS_AFTER_PTT"
+msgid "APRS after PTT"
+msgstr "PTT后发APRS"
+
+#: core/ui/ui_menus.c
 msgctxt "CHAN_ROW_TUNE_TO"
 msgid "Tune to this ch"
 msgstr "调到本信道"
@@ -3980,6 +4035,11 @@ msgid "Rooms"
 msgstr "房间"
 
 #: core/ui/ui_menus.c
+msgctxt "TOOLS_ROW_NEARBY"
+msgid "Nearby scan"
+msgstr "最近信道扫描"
+
+#: core/ui/ui_menus.c
 msgctxt "WORD_DUAL_WATCH"
 msgid "Dual watch"
 msgstr "双守候"
@@ -3993,6 +4053,21 @@ msgstr "网络"
 msgctxt "TOOLS_VALUE_USB_SERIAL"
 msgid "Serial"
 msgstr "串口"
+
+#: core/ui/ui_menus.c
+msgctxt "NEARBY_WHY_NO_POSITION"
+msgid "No position yet: see Tools > Position"
+msgstr "尚无位置"
+
+#: core/ui/ui_menus.c
+msgctxt "NEARBY_WHY_NO_CHANNELS"
+msgid "No channel has a location"
+msgstr "无信道设有位置"
+
+#: core/ui/ui_menus.c
+msgctxt "NEARBY_TOAST_SCANNING"
+msgid "Scanning the nearest channels"
+msgstr "正在扫描最近信道"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_VALUE_BACKLIGHT_10S_DIM"
@@ -4188,6 +4263,11 @@ msgstr "紧急呼叫"
 msgctxt "SET_VALUE_UPDOWN_CHANNEL"
 msgid "Channel"
 msgstr "信道"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_UPDOWN_SQUELCH"
+msgid "Squelch"
+msgstr "静噪"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_VALUE_MSGFMT_AUTOMATIC"
@@ -4595,6 +4675,11 @@ msgid "Low battery warning"
 msgstr "低电量提示"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_ROW_BATTERY"
+msgid "Battery"
+msgstr "电池"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_LABEL_KEY_N"
 msgid "Key "
 msgstr "按键 "
@@ -4618,6 +4703,11 @@ msgstr "按键重复"
 msgctxt "SET_LABEL_UP_DOWN_ON_HOME"
 msgid "Up/Down on Home"
 msgstr "主页上下键"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_KNOB_ON_HOME"
+msgid "Knob on Home"
+msgstr "主页旋钮"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_ROW_DMR_ID_AND_NAME"
@@ -4783,6 +4873,16 @@ msgstr " 步"
 msgctxt "SIG_UNIT_STEPS"
 msgid " steps"
 msgstr " 步"
+
+#: core/ui/ui_menus.c
+msgctxt "KEYFN_VALUE_QUICK_SETTINGS"
+msgid "Quick settings"
+msgstr "快捷设置"
+
+#: core/ui/ui_menus.c
+msgctxt "KEYFN_VALUE_ACTIONS"
+msgid "Actions"
+msgstr "操作"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_WHY_NO_BLUETOOTH_MODULE"
@@ -4955,6 +5055,101 @@ msgid "{PTT once  OK use  Hold OK set|OK use  Hold OK set}"
 msgstr "{PTT 一次  OK 使用  长按 OK 设定|OK 使用  长按 OK 设定}"
 
 #: core/ui/ui_menus.c
+msgctxt "SCAN_ROW_STOP"
+msgid "Stop scan"
+msgstr "停止扫描"
+
+#: core/ui/ui_menus.c
+msgctxt "SCAN_ROW_BAND"
+msgid "This band"
+msgstr "当前频段"
+
+#: core/ui/ui_menus.c
+msgctxt "SCAN_ROW_ZONE"
+msgid "This zone"
+msgstr "当前区域"
+
+#: core/ui/ui_menus.c
+msgctxt "SCAN_ROW_NEARBY"
+msgid "Nearby"
+msgstr "最近"
+
+#: core/ui/ui_menus.c
+msgctxt "SCANLIST_ROW_NEW"
+msgid "New list"
+msgstr "新列表"
+
+#: core/ui/ui_menus.c
+msgctxt "SCANLIST_WHY_NONE_FREE"
+msgid "No room for another list"
+msgstr "列表已满"
+
+#: core/ui/ui_menus.c
+msgctxt "SCANLIST_WHY_TWO"
+msgid "A scan needs 2 channels"
+msgstr "扫描需2个信道"
+
+#: core/ui/ui_menus.c
+msgctxt "SCANLIST_TOAST_SCANNING"
+msgid "Scanning the list"
+msgstr "正在扫描列表"
+
+#: core/ui/ui_menus.c
+msgctxt "SCAN_HINT_STOP"
+msgid "OK stop  Back"
+msgstr "OK 停止  返回"
+
+#: core/ui/ui_menus.c
+msgctxt "SCANLIST_HINT"
+msgid "OK scan  # edit"
+msgstr "OK 扫描  # 编辑"
+
+#: core/ui/ui_menus.c
+msgctxt "SCANLIST_HINT_NEW"
+msgid "OK new list  Back"
+msgstr "OK 新列表"
+
+#: core/ui/ui_menus.c
+msgctxt "SCAN_HINT_START"
+msgid "OK scan  Back"
+msgstr "OK 扫描  返回"
+
+#: core/ui/ui_menus.c
+msgctxt "SCANLIST_HINT_ADD"
+msgid "OK add  Back"
+msgstr "OK 添加"
+
+#: core/ui/ui_menus.c
+msgctxt "SCANLIST_HINT_RENAME"
+msgid "OK rename  Back"
+msgstr "OK 改名"
+
+#: core/ui/ui_menus.c
+msgctxt "SCANLIST_HINT_REMOVE"
+msgid "OK remove  Back"
+msgstr "OK 删除"
+
+#: core/ui/ui_menus.c
+msgctxt "SCANLIST_WHY_FULL"
+msgid "The list is full"
+msgstr "列表已满"
+
+#: core/ui/ui_menus.c
+msgctxt "SCANLIST_WHY_NOT_SAVED"
+msgid "Couldn't save the list"
+msgstr "无法保存列表"
+
+#: core/ui/ui_menus.c
+msgctxt "SCANLIST_TOAST_ADDED"
+msgid "Added to "
+msgstr "已添加: "
+
+#: core/ui/ui_menus.c
+msgctxt "SCANLIST_TOAST_REMOVED"
+msgid "Removed from "
+msgstr "已删除: "
+
+#: core/ui/ui_menus.c
 msgctxt "SCAN_ROW_SKIP_FOR_NOW"
 msgid "Skip channel for now"
 msgstr "暂时跳过信道"
@@ -5043,6 +5238,26 @@ msgstr "-500 至 9999 m"
 msgctxt "POS_TOAST_RANGE"
 msgid "Up to 90 N/S, 180 E/W"
 msgstr "北南 90，东西 180"
+
+#: core/ui/ui_radar.c
+msgctxt "APRS_TITLE_RADAR"
+msgid "Radar"
+msgstr "方位"
+
+#: core/ui/ui_radar.c
+msgctxt "APRS_RADAR_NO_POSITION"
+msgid "No position yet"
+msgstr "尚无位置"
+
+#: core/ui/ui_radar.c
+msgctxt "APRS_RADAR_NONE_PLACED"
+msgid "None has a position"
+msgstr "电台均无位置"
+
+#: core/ui/ui_radar.c
+msgctxt "APRS_HINT_RADAR"
+msgid "OK open  2 8 zoom  0 list"
+msgstr "2 8 缩放  0 列表"
 
 #: core/ui/ui_rooms.c
 msgctxt "WX_TOAST_YSF_ONLY"

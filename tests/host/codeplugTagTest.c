@@ -585,13 +585,19 @@ static void test_aes_reference(void)
 	c.kind = CODEPLUG_KIND_DMR_AES;
 	c.system = 2;
 	c.aes_ref = 256;
+	c.aes_alg = 0x25;
 	CHECK(codeplug_set_channel(10, &c));
 	c = get(10);
-	CHECK(c.kind == CODEPLUG_KIND_DMR_AES && c.aes_ref == 256 && !c.rx_only);
+	CHECK(c.kind == CODEPLUG_KIND_DMR_AES && c.aes_ref == 256 && c.aes_alg == 0x25 && !c.rx_only);
 	strcpy(c.name, "Renamed");
 	c.aes_ref = 1;
 	CHECK(codeplug_set_channel(10, &c));
 	CHECK(get(10).aes_ref == 1);
+	// Another algorithm of the scheme: kept where the build has it, else no key (PTT refused), never taken for AES-256
+	c.aes_alg = 0x21;
+	CHECK(codeplug_set_channel(10, &c));
+	CHECK(get(10).kind == CODEPLUG_KIND_DMR_AES);
+	CHECK(get(10).aes_ref == (CONFIG_DMR_ARC4 ? 1 : 0) && get(10).aes_alg == (CONFIG_DMR_ARC4 ? 0x21 : 0));
 	c.kind = CODEPLUG_KIND_NONE;
 	CHECK(codeplug_set_channel(10, &c));
 	CHECK(get(10).kind == CODEPLUG_KIND_NONE && !get(10).rx_only);

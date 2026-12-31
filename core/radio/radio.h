@@ -474,6 +474,10 @@ typedef struct {
 #define RADIO_LED_RED		0x02u
 #define RADIO_LED_BLUE		0x04u	// CAP_LED_RGB
 
+// What stands in the place of the codeplug's zone: nothing, the nearby scan's channels (CONFIG_NEARBY) or a scan list
+// (CONFIG_SCAN_LISTS). Never saved
+typedef enum { RADIO_LIST_NONE, RADIO_LIST_NEARBY, RADIO_LIST_SCAN } radio_list_t;
+
 typedef struct {
 	radio_state_t state;
 	uint8_t tx_deny;	// tx_deny_t, while RS_TX_DENIED
@@ -530,6 +534,7 @@ typedef struct {
 	// Scan (CONFIG_SCAN; all 0 otherwise)
 	uint8_t scan;		// scan_kind_t: 0 off, 1 zone, 2 VFO, 3 dual watch
 	uint8_t scan_phase;	// scan_phase_t: listen, probe, hold, resume, paused
+	uint8_t list;		// radio_list_t: the zone is a scan's own list; zone_index stays the last real one
 	uint8_t scan_skipped;	// nuisance-deleted stops
 	uint16_t scan_probes;	// this scan: stops probed (a carrier at the end of the dwell)
 	uint16_t scan_synced;	// ... stops where sync was heard (DMR: bursts with the channel's color code)
@@ -794,13 +799,16 @@ void radio_req_dmr_focus(uint32_t id, bool private_call);
 void radio_req_dmr_privacy(uint8_t type, uint16_t key);
 #endif
 #endif
-// Scan (CONFIG_SCAN; no-ops otherwise). A zone scan starts from the current channel, a VFO scan steps the VFO by its
+// Scan (CONFIG_SCAN; no-ops otherwise). A zone scan starts from the current channel (ZONE on a nearby or scan list:
+// from the zone's first; TOGGLE scans the list again), a VFO scan steps the VFO by its
 // step between lo_hz and hi_hz (both 0: the band the VFO is in), dual watch alternates between the current channel
 // and zone position pos. Stop stays where the scan is, cancel goes back to where it started. Nuisance leaves the
 // current stop out until the scan ends and moves on. Any channel, zone or VFO change, PTT, or hotspot mode stops it
 // (dual watch: PTT doesn't, and a change starts from the selected channel; radio_req_dual)
-typedef enum { RSCAN_STOP, RSCAN_ZONE, RSCAN_VFO, RSCAN_DUAL, RSCAN_CANCEL, RSCAN_NUISANCE, RSCAN_TOGGLE } radio_scan_cmd_t;
+typedef enum { RSCAN_STOP, RSCAN_ZONE, RSCAN_VFO, RSCAN_DUAL, RSCAN_CANCEL, RSCAN_NUISANCE, RSCAN_TOGGLE,
+	       RSCAN_NEARBY, RSCAN_LIST } radio_scan_cmd_t;
 void radio_req_scan(uint8_t cmd);		// radio_scan_cmd_t; TOGGLE: stop if scanning, else zone (or VFO in the VFO)
+void radio_req_scan_list(uint8_t slot);	// CONFIG_SCAN_LISTS: scan the codeplug's scan list in this slot
 void radio_req_scan_vfo(uint32_t lo_hz, uint32_t hi_hz);
 void radio_req_scan_dual(uint16_t pos);		// the current channel (selected) and zone position pos
 // Dual watch (CONFIG_DUAL_WATCH; docs/spec/radio-features.md 2.1): the receiver alternates between two channels, each
@@ -831,6 +839,8 @@ void radio_req_t3_poll(uint32_t dst);
 // CONFIG_DMR_TRUNK_GW, else ignored). The system in use only: a new start drops them
 void radio_req_t3_dial(const char *digits);
 // A beep (radio/beep.h beep_t) at the settings' level: key beeps only when key_beep is set (CONFIG_BEEP)
+// The bandscope (CONFIG_BANDSCOPE, radio/bandscope.h) around center_hz, or off with 0: the channel comes back
+void radio_req_bandscope(uint32_t center_hz, uint32_t width_hz);
 void radio_req_beep(uint8_t beep);
 // The same delay_ms later (0 = now): a speaker test can start on a radio whose cable mutes the speaker, after the
 // cable is out. A later request replaces one not yet played

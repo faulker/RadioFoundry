@@ -33,7 +33,9 @@
 #include "../adc_pcm/adc_pcm.h"
 
 #define SAMPLE_TAP_OVER_N	4u
+#ifndef SAMPLE_TAP_OVER_MIN_HZ	// a board may average from a lower rate up (board.mk)
 #define SAMPLE_TAP_OVER_MIN_HZ	16000u
+#endif
 
 // --- Receive ---
 // Start sampling ADC channel ch (the board has set its pin analog) at hz into ring (len readings: the DMA's buffer and

@@ -217,7 +217,7 @@ On a DMR channel, **\*** opens these tiles:
 
 | Key | Tile | What it does |
 |---|---|---|
-| **1** | Power | Steps through the radio's lowest level, its default and its highest ([power levels](16-battery-and-power.md#transmit-power)) |
+| **1** | Power | Steps through all the levels on a radio with up to four; with more, the lowest, the default and the highest ([power levels](16-battery-and-power.md#transmit-power)) |
 | **2** | Slot | Switches between timeslot 1 and 2, for now. On a channel with an SFR user role, the role's inbound slot is the timeslot, so the slot stays as set |
 | **3** | Color | Opens the color code editor |
 | **4** | Mode | Shows DMR. Press it to listen and talk in FM on the same frequencies, for now |
@@ -340,6 +340,11 @@ sent on these channels yet ("Encrypted channels can't send text"), and your GPS 
 check, call alert and emergency alarms work as on any DMR channel. The editor's image export omits key bytes by
 default. Including keys produces a file that contains the keys.
 
+Builds with ARC4 and AES-128 (`DMR_ARC4`) also take 10-digit ARC4 and 32-digit AES-128 keys on these
+channels. The **AES key** row then names the cipher before the numbers, and a channel with an ARC4 key shows **ARC4**
+as its mode. ARC4 is there to talk to radios that have nothing better: its short key can be broken with a PC. Use
+AES-256 where you can.
+
 For a couple of seconds after power-up, PTT on an AES channel shows "AES: saving, try again": the radio first saves
 where its encryption sequence stands, so it never reuses one after a restart. Press PTT again.
 
@@ -355,7 +360,8 @@ What AES does not do:
 - A recorded over can be played back on air later, and nothing tells the listener it is a replay.
 - A clear call on an AES channel is still played.
 - Anyone with the radio and a USB cable can read the keys from its codeplug. If a radio is lost, give everyone new
-  keys.
+  keys. Builds with write-only keys (`KEYS_WRITE_ONLY`) don't give keys out over USB, but other firmware
+  loaded on the radio still could.
 - Change the key after a factory reset. The radio repairs its saved encryption position after a settings restore
   while it's running, but a restart before it saves the repair can reuse part of the sequence. Change the key if
   settings were restored while the radio was off or you're unsure the repair was saved.

@@ -410,6 +410,38 @@ static void test_home_keys(void)
 #undef HE
 }
 
+// Home keys that are a second QUICK and CONTEXT key: a function on Home, quick settings and the actions in the menus. The
+// keys that are always QUICK and CONTEXT stay as they are
+static void test_home_keys_quick(void)
+{
+	enum { K_P1 = 5, K_P2 = 6, K_STAR = 7 };
+	static const keymap_entry_t qb[] = {
+		{ K_P1, ACT_QUICK, ACT_ZONE_UP, false, false, 0 },
+		{ K_P2, ACT_CONTEXT, ACT_CONTEXT, false, false, 0 },
+		{ K_STAR, ACT_QUICK, ACT_QUICK, false, false, '*' },
+	};
+	enum { QN = sizeof(qb) / sizeof(qb[0]) };
+	static const uint8_t home[] = { K_P1, K_P2 };
+	keymap_entry_t m[QN];
+	uint16_t s[KEYASSIGN_SLOTS] = { 0 };
+
+	keyassign_set(s, 3, false, KEYFN_POWER);
+	keyassign_set(s, 4, true, KEYFN_SCAN);
+	CHECK(s[4] == KEYFN_POWER && s[5] == KEYFN_SCAN << 8);	// the slots a CPS writes for P1 and P2 after three side keys
+	keyassign_build(qb, QN, NULL, 0, s, m);
+	keyassign_build_home(m, QN, home, 2, 3, s);
+	CHECK(m[0].short_action == ACT_HOME_KEY_1 && m[1].long_action == ACT_HOME_KEY_2);
+	CHECK(m[2].short_action == ACT_QUICK && m[2].long_action == ACT_QUICK);
+#define QE(a, g, h) keyassign_home_event(a, g, h, qb, QN, home, 2, 3, s)
+	CHECK(QE(ACT_HOME_KEY_1, GESTURE_PRESS, true) == ACT_POWER);
+	CHECK(QE(ACT_HOME_KEY_1, GESTURE_LONG, true) == ACT_ZONE_UP);
+	CHECK(QE(ACT_HOME_KEY_1, GESTURE_PRESS, false) == ACT_QUICK);
+	CHECK(QE(ACT_HOME_KEY_2, GESTURE_PRESS, true) == ACT_CONTEXT);
+	CHECK(QE(ACT_HOME_KEY_2, GESTURE_LONG, true) == ACT_SCAN);
+	CHECK(QE(ACT_HOME_KEY_2, GESTURE_LONG, false) == ACT_CONTEXT);
+#undef QE
+}
+
 int main(void)
 {
 	test_marker();
@@ -422,6 +454,7 @@ int main(void)
 	test_burst_lock();
 	test_board_defaults();
 	test_home_keys();
+	test_home_keys_quick();
 	printf("# keyassignTest: %d checks, %s\n", checks, failures ? "FAILED" : "PASSED");
 	return failures ? 1 : 0;
 }

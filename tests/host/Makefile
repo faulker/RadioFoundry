@@ -411,12 +411,23 @@ RCORE   := radioCoreTest.c $(CORE)/radio/radio_sm.c $(CORE)/codeplug/codeplug_ke
            $(CORE)/ui/ui_svc_emergency.c $(CORE)/input/keyassign.c sim/sim_flash.c \
            $(CORE)/debuglink/debuglink_view_radio.c $(CORE)/debuglink/dl_fmt.c $(CORE)/codeplug/zone_edit.c \
            $(CORE)/radio/pa_sweep.c $(CORE)/radio/pa_keyrun.c \
-           $(POSLIB) $(CORE)/ui/ui_svc_position.c $(CORE)/ui/i18n.c
+           $(POSLIB) $(CORE)/ui/ui_svc_position.c $(CORE)/ui/i18n.c $(CORE)/radio/bandscope.c
+
+TESTS   += nearbyTest
+nearbyTest: nearbyTest.c $(CORE)/radio/nearby.c $(CORE)/radio/nearby.h $(CORE)/aprs/aprs_fmt.c
+	$(CC) $(CFLAGS) $(CORE_HAL) -DCONFIG_NEARBY=1 -o $@ nearbyTest.c $(CORE)/radio/nearby.c $(CORE)/aprs/aprs_fmt.c -lm
+
+TESTS   += radarTest
+radarTest: radarTest.c $(CORE)/ui/radar.h $(CORE)/ui/plot.h
+	$(CC) $(CFLAGS) $(CORE_HAL) -o $@ radarTest.c
+TESTS   += bandscopeTest
+bandscopeTest: bandscopeTest.c $(CORE)/radio/bandscope.c $(CORE)/radio/bandscope.h
+	$(CC) $(CFLAGS) $(CORE_HAL) -DCONFIG_BANDSCOPE=1 -o $@ bandscopeTest.c $(CORE)/radio/bandscope.c
 
 radioCoreTest: $(RCORE) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dmr/call/*.h) $(CORE)/dmr/dmrDataService.h \
                $(CORE)/ui/ui_svc.h
 	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 \
-		-DCONFIG_SATELLITE_TLE=1 -o $@ $(RCORE) -lm $(CRC16)
+		-DCONFIG_SATELLITE_TLE=1 -DCONFIG_BANDSCOPE=1 -DCONFIG_NEARBY=1 -DCONFIG_SCAN_LISTS=1 -o $@ $(RCORE) -lm $(CRC16)
 
 # The radio core's task around the state machine: settings and requests from other tasks, also with a full queue (the RTOS
 # and the state machine stubbed)
@@ -734,11 +745,14 @@ boardBandTest: boardBandTest.c $(ROOT)/hal/board.h
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -o $@ boardBandTest.c
 
 run: run-core
-run-core: radioCoreTest radioTaskTest radioTaskTestModes radioCoreTestNoVfoDmr radioCoreTestModemVoice radioCoreTestNoAm radioCoreTestP25 radioCoreTestP25NoCodec radioCoreTestP25T radioCoreTestP25T2 radioCoreTestP25T2Lend radioCoreTestNxdn radioCoreTestNxdnModemVoice radioCoreTestP25Nxdn radioCoreTestAprs radioCoreTestAprsDmr radioFeaturesTest radioFeaturesTestNoDual roamTest radioListenBandsTest inputTest switchFollowTest aprsRadioTest quadratureTest serialmicTest anytoneMicTest btAtTest miclevelTest resampleTest tapStreamTest radioCoreTestAir radioCoreTestAirModemVoice \
+run-core: bandscopeTest radarTest nearbyTest radioCoreTest radioTaskTest radioTaskTestModes radioCoreTestNoVfoDmr radioCoreTestModemVoice radioCoreTestNoAm radioCoreTestP25 radioCoreTestP25NoCodec radioCoreTestP25T radioCoreTestP25T2 radioCoreTestP25T2Lend radioCoreTestNxdn radioCoreTestNxdnModemVoice radioCoreTestP25Nxdn radioCoreTestAprs radioCoreTestAprsDmr radioFeaturesTest radioFeaturesTestNoDual roamTest radioListenBandsTest inputTest switchFollowTest aprsRadioTest quadratureTest serialmicTest anytoneMicTest btAtTest miclevelTest resampleTest tapStreamTest radioCoreTestAir radioCoreTestAirModemVoice \
           adcPcmTest sampleTapTest lineTapTest lineTonesTest rx2LinkTest rx2DmrTest dlMemTest keyassignTest volumePotTest volumePotTestTuned powerSwitchTest powerOffTest powerOffTestButton startUpTest boardBandTest batteryTest afskTonegenTest imageStampTest imageStampTestKept bt01Test btDevTest radioCoreTestYsfAprs
 	./aprsRadioTest
 	./afskTonegenTest
 	./radioCoreTest
+	./bandscopeTest
+	./radarTest
+	./nearbyTest
 	./radioTaskTest
 	./radioTaskTestModes
 	./radioCoreTestModemVoice
@@ -796,7 +810,7 @@ FLASH_HAL := -I$(ROOT)/hal -Wshadow
 TESTS   += codeplugTest
 
 codeplugTest: codeplugTest.c $(CORE)/codeplug/codeplug.c $(CORE)/codeplug/codeplug_kv.c $(CORE)/codeplug/codeplug_tag.c $(CORE)/codeplug/codeplug.h $(CORE)/codeplug/dmr_iddb.c $(CORE)/codeplug/dmr_iddb.h $(CORE)/storage/storage.c
-	$(CC) $(CFLAGS) $(FLASH_HAL) -o $@ codeplugTest.c $(CORE)/codeplug/codeplug.c $(CORE)/codeplug/codeplug_kv.c $(CORE)/codeplug/codeplug_tag.c $(CORE)/codeplug/dmr_iddb.c $(CORE)/storage/storage.c -lm
+	$(CC) $(CFLAGS) $(FLASH_HAL) -DCONFIG_NEARBY=1 -o $@ codeplugTest.c $(CORE)/codeplug/codeplug.c $(CORE)/codeplug/codeplug_kv.c $(CORE)/codeplug/codeplug_tag.c $(CORE)/codeplug/dmr_iddb.c $(CORE)/storage/storage.c -lm
 
 # The text editor's Back: one character per press, a Chinese name by its three UTF-8 bytes (core/ui/text_edit.h)
 TESTS += textEditTest
@@ -812,7 +826,7 @@ run-text: textEditTest
 TESTS   += codeplugNoCompactTest
 
 codeplugNoCompactTest: codeplugTest.c $(CORE)/codeplug/codeplug.c $(CORE)/codeplug/codeplug_kv.c $(CORE)/codeplug/codeplug_tag.c $(CORE)/codeplug/codeplug.h $(CORE)/codeplug/dmr_iddb.c $(CORE)/codeplug/dmr_iddb.h $(CORE)/storage/storage.c
-	$(CC) $(CFLAGS) $(FLASH_HAL) -DCONFIG_IDDB_COMPACT=0 -o $@ codeplugTest.c $(CORE)/codeplug/codeplug.c $(CORE)/codeplug/codeplug_kv.c $(CORE)/codeplug/codeplug_tag.c $(CORE)/codeplug/dmr_iddb.c $(CORE)/storage/storage.c -lm
+	$(CC) $(CFLAGS) $(FLASH_HAL) -DCONFIG_IDDB_COMPACT=0 -DCONFIG_NEARBY=1 -o $@ codeplugTest.c $(CORE)/codeplug/codeplug.c $(CORE)/codeplug/codeplug_kv.c $(CORE)/codeplug/codeplug_tag.c $(CORE)/codeplug/dmr_iddb.c $(CORE)/storage/storage.c -lm
 
 # The power byte on 2-, 3- and 9-level radios
 TESTS   += codeplugPower2Test codeplugPower3Test codeplugPower7Test codeplugPower8Test codeplugPower9Test
@@ -842,7 +856,7 @@ run-flash: codeplugTest codeplugNoCompactTest calCurveTest sqlRssiTest codeplugP
 .PHONY: run-flash
 
 # The AT1846S driver: frequency word, register cache and write sequences, on a fake bus
-TESTS   += at1846sTest subaudioTest
+TESTS   += at1846sTest at1846sRfbusTest subaudioTest
 
 SUBAUDIO := $(ROOT)/drivers/rf/subaudio/subaudio.c
 # The RF chips' register bus (drivers/rf/rfbus): every RF chip driver test links it
@@ -874,9 +888,14 @@ wx4818nTest: wx4818nTest.c $(ROOT)/drivers/rf/wx4818n/wx4818n.c $(ROOT)/drivers/
 	$(CC) $(CFLAGS) -Wshadow -o $@ wx4818nTest.c $(ROOT)/drivers/rf/wx4818n/wx4818n.c $(ROOT)/drivers/rf/qa4818/qa4818.c \
 		$(RFBUS) $(SUBAUDIO)
 
+# The AT1846S driver's bus on an rfbus_t, for boards that wire the chip to a 3-wire bus
+at1846sRfbusTest: at1846sRfbusTest.c $(ROOT)/drivers/rf/at1846s/at1846s_rfbus.c $(ROOT)/drivers/rf/at1846s/at1846s_rfbus.h
+	$(CC) $(CFLAGS) -Wshadow -o $@ at1846sRfbusTest.c $(ROOT)/drivers/rf/at1846s/at1846s_rfbus.c
+
 run: run-rf
-run-rf: at1846sTest subaudioTest qa4818Test wx4818nTest rssiCalTest
+run-rf: at1846sTest at1846sRfbusTest subaudioTest qa4818Test wx4818nTest rssiCalTest
 	./at1846sTest
+	./at1846sRfbusTest
 	./subaudioTest
 	./qa4818Test
 	./wx4818nTest
@@ -1036,7 +1055,7 @@ i18nTestDefault: i18nTest.c $(I18N) $(LANG_H) $(wildcard $(CORE)/ui/*.h $(CORE)/
 # the long-press rules; uiSim renders screens to PNG (make ui-gallery: docs/ux/screens/, contact sheets in
 # docs/ux/screens/sheets/). Built without the __attribute__ override above so the weak service stubs
 # (ui_svc_stub.c) give way to the simulator's.
-UIAPP   := $(UI) $(CORE)/ui/ui_app.c $(CORE)/ui/ui_menus.c $(CORE)/ui/ui_rooms.c $(CORE)/ui/ui_find.c $(CORE)/ui/ui_aprs.c $(CORE)/ui/ui_position.c $(CORE)/ui/ui_gps.c $(CORE)/ui/ui_satellite.c $(CORE)/ui/ui_dual.c $(CORE)/ui/ui_bt.c $(CORE)/bt/bt_kind.c $(CORE)/radio/tones.c \
+UIAPP   := $(UI) $(CORE)/ui/ui_app.c $(CORE)/ui/ui_menus.c $(CORE)/ui/ui_rooms.c $(CORE)/ui/ui_find.c $(CORE)/ui/ui_aprs.c $(CORE)/ui/ui_radar.c $(CORE)/ui/ui_position.c $(CORE)/ui/ui_gps.c $(CORE)/ui/ui_satellite.c $(CORE)/ui/ui_bandscope.c $(CORE)/radio/bandscope.c $(CORE)/ui/ui_dual.c $(CORE)/ui/ui_bt.c $(CORE)/bt/bt_kind.c $(CORE)/radio/tones.c \
            $(CORE)/codeplug/codeplug_talk.c $(CORE)/codeplug/zone_edit.c $(CORE)/codeplug/zone_shift.c $(CORE)/radio/radio_am.c \
            $(CORE)/radio/radio_bcast.c $(CORE)/support/sha256.c $(CORE)/support/image_hash.c \
            $(CORE)/support/support_info.c sim/ui_sim.c sim/ui_png.c
@@ -1066,13 +1085,13 @@ uiFlowTestNoColor: uiFlowTest.c $(UIDEPS)
 		uiFlowTest.c $(UIAPP) -lz
 
 uiFlowTestSatellite: uiFlowTest.c $(UIDEPS)
-	$(CC) $(UIFLAGS) -DCONFIG_SATELLITE_TLE=1 -o $@ uiFlowTest.c $(UIAPP) -lz
+	$(CC) $(UIFLAGS) -DCONFIG_SATELLITE_TLE=1 -DCONFIG_APRS_RADAR=1 -DCONFIG_DMR_ARC4=1 -DCONFIG_BANDSCOPE=1 -DCONFIG_NEARBY=1 -DCONFIG_SCAN_LISTS=1 -o $@ uiFlowTest.c $(UIAPP) -lz
 
 # UI_LANG=<code> also builds that language in (CONFIG_LANG_<CODE>=1), so a gallery can render in a language that is
 # off by default: make -B uiSim UI_LANG=fr (docs/dev/translating.md). The CJK face compiles to nothing without Chinese
 UI_LANG_FLAG := $(if $(UI_LANG),-DCONFIG_LANG_$(shell echo '$(UI_LANG)' | tr a-z A-Z)=1)
 uiSim: uiSim.c $(UIDEPS) $(CJK)
-	$(CC) $(UIFLAGS) $(UI_LANG_FLAG) -DCONFIG_SATELLITE_TLE=1 -o $@ uiSim.c $(UIAPP) $(CJK) -lz
+	$(CC) $(UIFLAGS) $(UI_LANG_FLAG) -DCONFIG_SATELLITE_TLE=1 -DCONFIG_APRS_RADAR=1 -DCONFIG_DMR_ARC4=1 -DCONFIG_BANDSCOPE=1 -DCONFIG_NEARBY=1 -DCONFIG_SCAN_LISTS=1 -o $@ uiSim.c $(UIAPP) $(CJK) -lz
 
 # With every Latin language, for the questions that no language may have cut (uiSim --asks)
 uiSimLangs: uiSim.c $(UIDEPS)
@@ -1148,9 +1167,15 @@ TESTS   += dmrAesTest
 dmrAesTest: dmrAesTest.c $(CORE)/dmr/dmrAes.c $(CORE)/dmr/dmrAes.h $(CORE)/dmr/dmrPrivacy.c $(CORE)/dmr/ambe/ambeFec.c
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -o $@ dmrAesTest.c $(CORE)/dmr/dmrAes.c $(CORE)/dmr/dmrPrivacy.c \
 		$(CORE)/dmr/ambe/ambeFec.c
+# The same with ARC4 and AES-128 built (CONFIG_DMR_ARC4)
+TESTS   += dmrAesArc4Test
+dmrAesArc4Test: dmrAesTest.c $(CORE)/dmr/dmrAes.c $(CORE)/dmr/dmrAes.h $(CORE)/dmr/dmrPrivacy.c $(CORE)/dmr/ambe/ambeFec.c
+	$(CC) $(CFLAGS) -DCONFIG_DMR_ARC4=1 -I$(ROOT)/hal -Wshadow -o $@ dmrAesTest.c $(CORE)/dmr/dmrAes.c \
+		$(CORE)/dmr/dmrPrivacy.c $(CORE)/dmr/ambe/ambeFec.c
 run: run-aes
-run-aes: dmrAesTest
+run-aes: dmrAesTest dmrAesArc4Test
 	./dmrAesTest
+	./dmrAesArc4Test
 
 # The mic gain setting (core/radio/mic_gain.c): to the board's hook or to DMR's and P25's sample scaling, never both
 TESTS   += micGainTest
@@ -2177,7 +2202,7 @@ CPEDIT  := $(CORE)/codeplug/codeplug.c $(CORE)/codeplug/codeplug_kv.c $(CORE)/co
 TESTS   += codeplugEditTest
 
 codeplugEditTest: codeplugEditTest.c $(CPEDIT) $(wildcard $(CORE)/codeplug/*.h $(CORE)/storage/*.h sim/sim_flash.h)
-	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DCONFIG_BT01=1 -o $@ codeplugEditTest.c $(CPEDIT)
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DCONFIG_BT01=1 -DCONFIG_SCAN_LISTS=1 -o $@ codeplugEditTest.c $(CPEDIT)
 
 # The channels' power bytes after the board's level count changed (codeplug_power_migrate)
 TESTS   += codeplugPowerMigrateTest
@@ -2218,10 +2243,15 @@ CPTAG   := $(CORE)/codeplug/codeplug.c $(CORE)/codeplug/codeplug_kv.c $(CORE)/st
 codeplugTagTest: codeplugTagTest.c $(CPTAG) $(CORE)/codeplug/codeplug_tag.c $(CORE)/codeplug/codeplug_records.c \
                  $(wildcard $(CORE)/codeplug/*.h $(CORE)/storage/*.h sim/sim_flash.h)
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -o $@ codeplugTagTest.c $(CPTAG)
+# The same with ARC4 and AES-128 built (CONFIG_DMR_ARC4)
+TESTS   += codeplugTagArc4Test
+codeplugTagArc4Test: codeplugTagTest
+	$(CC) $(CFLAGS) -DCONFIG_DMR_ARC4=1 -I$(ROOT)/hal -I. -Wshadow -o $@ codeplugTagTest.c $(CPTAG)
 
 run: run-cptag
-run-cptag: codeplugTagTest
+run-cptag: codeplugTagTest codeplugTagArc4Test
 	./codeplugTagTest
+	./codeplugTagArc4Test
 .PHONY: run-cptag
 
 # P25 in the codeplug (core/p25/p25_codeplug.c): the shared vectors, conventional and trunked set-ups; built with the
@@ -2311,9 +2341,17 @@ TESTS   += cpsTest
 cpsTest: cpsTest.c $(CPS) $(wildcard $(CORE)/cps/*.h $(CORE)/codeplug/*.h $(CORE)/settings/*.h $(CORE)/storage/*.h)
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DRFOUNDRY_GIT_STAMP='"20261125093007"' -o $@ cpsTest.c $(CPS)
 
+# The same with write-only keys (CONFIG_KEYS_WRITE_ONLY)
+TESTS   += cpsKeysTest
+cpsKeysTest: cpsTest.c $(CPS) $(CORE)/codeplug/key_guard.c $(CORE)/codeplug/codeplug_records.c \
+	     $(wildcard $(CORE)/cps/*.h $(CORE)/codeplug/*.h $(CORE)/settings/*.h $(CORE)/storage/*.h)
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DRFOUNDRY_GIT_STAMP='"20261125093007"' -DCONFIG_KEYS_WRITE_ONLY=1 \
+	      -o $@ cpsTest.c $(CPS) $(CORE)/codeplug/key_guard.c $(CORE)/codeplug/codeplug_records.c
+
 run: run-cps
-run-cps: cpsTest
+run-cps: cpsTest cpsKeysTest
 	./cpsTest
+	./cpsKeysTest
 .PHONY: run-cps
 
 # The fast codeplug protocol (core/cps/cps_fast.c, docs/spec/cps-fast.md): LZ4 both ways, blank blocks, CRC compare,
@@ -2332,14 +2370,19 @@ run-cpsfast: cpsFastTest
 # tools/cps_client.py against the shim on stdin / stdout (cpsSim), when python3 is there; the sim also answers the
 # debug link's VERSION, CODEPLUG and IDDB, for tools/cps_fast.py (cpsFastClientTest.py)
 PYTHON  ?= $(shell command -v python3)
-TESTS   += cpsSim
+TESTS   += cpsSim cpsKeysSim
 SIMDL   := $(CPSF) $(CORE)/debuglink/dl_frame.c $(CORE)/debuglink/debuglink_iddb.c
 
 cpsSim: cpsSim.c $(CPS) $(SIMDL) $(CORE)/codeplug/dmr_iddb.c $(wildcard $(CORE)/cps/*.h $(CORE)/codeplug/*.h $(CORE)/settings/*.h $(CORE)/storage/*.h)
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DCONFIG_TFTP=0 -o $@ cpsSim.c $(CPS) $(SIMDL) $(CORE)/codeplug/dmr_iddb.c
 
+# The same with write-only keys (CONFIG_KEYS_WRITE_ONLY), without the fast protocol, which such a build can't have
+cpsKeysSim: cpsSim $(CORE)/codeplug/key_guard.c
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DCONFIG_TFTP=0 -DCONFIG_KEYS_WRITE_ONLY=1 -o $@ cpsSim.c $(CPS) $(SIMDL) \
+	      $(CORE)/codeplug/key_guard.c $(CORE)/codeplug/dmr_iddb.c
+
 run: run-cpsclient
-run-cpsclient: cpsSim
+run-cpsclient: cpsSim cpsKeysSim
 ifneq ($(PYTHON),)
 	$(PYTHON) -B cpsClientTest.py
 	$(PYTHON) -B cpsFastClientTest.py
@@ -2588,7 +2631,7 @@ run-boards::
 # Every test in TESTS must be run by a group: run: $(TESTS) above expands before the later TESTS += lines, so a test
 # missing from its group's run lines is built by no rule and run by none (two were, unnoticed). HELPERS are programs
 # a test script drives, not tests of their own
-HELPERS := pppPeer cpsSim snmpPeer
+HELPERS := pppPeer cpsSim cpsKeysSim snmpPeer
 run: check-run
 check-run:
 	@for t in $(filter-out $(HELPERS),$(TESTS)); do \

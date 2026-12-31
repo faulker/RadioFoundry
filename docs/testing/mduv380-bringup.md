@@ -38,6 +38,11 @@ TYT 19.26; TYT 19.74 and 219.74, 5 W and 10 W; TYT and Retevis 18.11 and 18.16; 
 first DMR test should use a 19.26 file and one whose code goes to the start of sector 10 (RT3S 219.60, any 219.74,
 S19.74).
 
+A second radio, an MD-UV390 labeled Plus 10 W with GPS, moved from another open firmware on 2026-12-30. It needs the 5 W
+image ([hardware-mduv380.md](../spec/hardware-mduv380.md) 3). The channels carried over, settings are kept after
+`storage claim`, and its owner reports that it and an AT-D878UVII Plus hear each other. The bands, the modes and the
+power used were not recorded, and no output power was measured.
+
 ## Chinese image
 
 `LANG_ZH` is no longer unsupported on this board: the 160 px class moves its words up to the 8x16 font while a wide

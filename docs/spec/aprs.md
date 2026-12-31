@@ -130,7 +130,7 @@ with the DMR backend alone.
   up to two for the SSID). Received APRS messages appear in Messages; replies use APRS. DMR replies use DMR, and
   Settings > Connections > Message format selects only a DMR encoding. A new outgoing APRS message replaces one still
   awaiting acknowledgment. `aprs_send_message` refuses a message when the RF path is blocked.
-- Path: none, WIDE1-1, WIDE1-1,WIDE2-1 (the default), WIDE2-1, WIDE2-2. Set on the APRS page (section 10), over the
+- Path: none, WIDE1-1, WIDE1-1,WIDE2-1 (the default), WIDE2-1, WIDE2-2, WIDE1-1,WIDE2-2. Set on the APRS page (section 10), over the
   debug link, or in the codeplug's APRS record (section 11).
 
 ### 4.1.1 Arithmetic
@@ -335,6 +335,7 @@ Triggers (`aprs_beacon.c`), all under the hard minimum:
 | SmartBeaconing | on | slow 5 km/h -> 30 min, fast 90 km/h -> 3 min, linear in between; corner pegging: a turn sharper than 28 degrees + 400 / speed sends after 30 s |
 | Distance | off | after moving N meters |
 | After PTT | off | after our own transmission (the user's PTT, not a DMR data burst list), if the last beacon is 2 min old |
+| The channel's | off | after our own transmission on a channel with an APRS configuration (`channel_t.aprs`, codeplug byte 0x2D; "APRS after PTT" in the channel editor), 1.5 s after it. Works with automatic beacons off and always goes by AFSK, whatever Send via says. Dropped if the last beacon is under 30 s old, or no position comes within 30 s |
 | Manual | | "Send position now" (UI, debug link) |
 | Boot | off | the first position after power-up |
 
@@ -442,7 +443,7 @@ settings can open over the page, and Split types into the VFO's), and the hint "
 typed frequency and Custom; OK with nothing typed keeps the custom frequency set before, or with none steps on to
 N America; Back takes back a digit, then leaves the entry with the region unchanged; another key leaves the entry
 and does its own job. From Custom, OK wraps to N America), Power (As channel, then each of the board's levels), Path (the
-digipeater path of RF packets: None, WIDE1-1, WIDE1-1,WIDE2-1, WIDE2-1, WIDE2-2; OK steps to the next and WIDE2-2
+digipeater path of RF packets: None, WIDE1-1, WIDE1-1,WIDE2-1, WIDE2-1, WIDE2-2, WIDE1-1,WIDE2-2; OK steps to the next and the last
 wraps to None), Interval (Off, 1, 2, 5, 10, 30 min), SmartBeaconing, Send via (AFSK, DMR, Both), KISS on USB, Stations
 heard (RX builds: the list, most recent first, dimmed when heard through a digipeater; a station with a position shows
 its distance and compass point from ours, `position_now` as DMR GPS Info uses it, "14.5 km NE" by `sb_range`,
@@ -482,6 +483,20 @@ message tone and vibration alert if those are on. `msg_serial` is an integer tha
 the last-seen serial in a static variable and fires only when it changes, so duplicates and retries produce no
 additional events. The engine sets `msg_serial`, `last_msg_ms` and `last_msg_from` in `message_in` when a non-duplicate
 message addressed to us is accepted (`CONFIG_APRS_RX`, guarded).
+
+**Radar (`CONFIG_APRS_RADAR`, `ui_radar.c`).** 0 in Stations heard shows the stations with a known range around our
+position, north up and not turning with the radio. The geometry is in `radar.h` (`radarTest`).
+
+| Part | Shows |
+|---|---|
+| Outer ring | The range named top left: the smallest of 200 m to half the Earth's circumference that holds the farthest station (10 km with none). After a zoom the name takes the warning color, until the zoom is back at that range |
+| Inner ring | Half the range |
+| Dot | Filled: heard directly. Hollow: through a digipeater. On the ring and dimmed: past the range |
+| Ringed dot | The station picked, named under the plot with its distance and direction. It stays picked when packets reorder the list |
+| Top right | How many stations have no known range |
+
+Up and Down pick, 2 and 8 or the knob zoom, OK opens the station, 0 or Back returns to the list. The switch needs
+`CONFIG_APRS_RX` and is off unless a board turns it on.
 
 **Home screen last-activity (`CONFIG_APRS_RX`).** `draw_activity` reads `aprs_view_t.last_msg_ms` via
 `ui_svc_aprs_view`. When `last_msg_ms` is non-zero and either `radio_view_t.last_rx_ms` is zero or

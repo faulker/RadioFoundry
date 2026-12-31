@@ -163,6 +163,15 @@ bool ui_svc_zone_pending(void);
 // Write the talk target into the channel (UI_TALK_PERMANENT): false if it isn't a stored contact or can't be written
 bool ui_svc_save_talk_target(uint32_t id, bool private_call);
 
+#if CONFIG_SCAN_LISTS
+// Channel into the codeplug's scan list in this slot, or out of it; a free slot becomes a new list. False: busy. The
+// answer comes from the poll (every UI tick) as ui_scan_list_done
+bool ui_svc_scan_list_toggle(uint8_t slot, uint16_t channel);
+bool ui_svc_scan_list_rename(uint8_t slot, const char *name);	// the same way, CODEPLUG_SCAN_LIST_NAME characters
+void ui_svc_scan_lists_poll(void);
+void ui_scan_list_done(uint8_t slot, codeplug_list_t did);	// ui_menus.c
+#endif
+
 // --- Scan (radio-features). Whether a scan runs is radio_view_t.scan ---
 bool ui_svc_scan(bool on);			// on: the zone (in the VFO: the band); off: stop where it is
 bool ui_svc_scan_skip(void);			// nuisance delete of the channel that stopped the scan
@@ -417,6 +426,17 @@ bool ui_svc_zone_offer_import(uint32_t serial, uint16_t zone);
 
 #define UI_KEY_ROLES	9	// KEYASSIGN_ROLES (core/input/keyassign.h)
 
+// What Up / Down or the channel knob change on Home (stored: append only)
+typedef enum {
+	UI_HOME_CHANNEL,	// in the VFO, a frequency step
+	UI_HOME_ZONE,		// not in the VFO
+	UI_HOME_TALK,		// the talk target: DMR channels
+	UI_HOME_SQUELCH,	// FM
+	UI_HOME_POWER,
+	UI_HOME_NONE,
+	UI_HOME_COUNT
+} ui_home_nav_t;
+
 // --- Settings persistence (storage-cps). The stub keeps them in RAM (lost at power off) ---
 typedef enum {
 	UI_SET_KEY_TONES, UI_SET_TONE_VOLUME, UI_SET_TALK_PERMIT, UI_SET_VOICE_PROMPTS, UI_SET_MESSAGE_TONE,
@@ -524,6 +544,7 @@ typedef enum {
 	// The fixed position's altitude in meters, POSITION_ALT_NONE = not set (Settings > Location > Fixed position;
 	// position_cfg_t.fix_alt_m). Satellite passes need it
 	UI_SET_POS_FIXED_ALT,
+	UI_SET_KNOB_HOME,	// what the channel knob does on Home, ui_home_nav_t (Settings > Keys, as UI_SET_UPDOWN_HOME)
 	UI_SET_COUNT
 } ui_setting_t;
 

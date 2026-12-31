@@ -1211,8 +1211,25 @@ static void test_beacon(void)
 	CHECK(aprs_beacon_due(&b, &c, &pos, t + 131600) == APRS_WHY_PTT, "ptt");
 	aprs_beacon_sent(&b, APRS_WHY_PTT, &pos, t + 131600);
 	t += 131600;
+	// a channel's own setting: with automatic beacons off, after the settle time, at most one per hard minimum
+	c = cfg_default();
+	c.auto_on = false;
+	aprs_beacon_channel_end(&b, &c, t + 20000);
+	CHECK(!b.channel_end, "channel too soon dropped");
+	aprs_beacon_channel_end(&b, &c, t + 31000);
+	CHECK(aprs_beacon_due(&b, &c, &pos, t + 31500) == APRS_WHY_NONE, "channel settle");
+	CHECK(aprs_beacon_due(&b, &c, &pos, t + 32600) == APRS_WHY_CHANNEL, "channel");
+	pos.valid = false;
+	CHECK(aprs_beacon_due(&b, &c, &pos, t + 32600) == APRS_WHY_NONE, "channel, no position");
+	pos.valid = true;
+	CHECK(aprs_beacon_due(&b, &c, &pos, t + 31000 + APRS_CHANNEL_WAIT_MS) == APRS_WHY_NONE, "channel, too late");
+	aprs_beacon_sent(&b, APRS_WHY_CHANNEL, &pos, t + 32600);
+	CHECK(!b.channel_end, "channel sent once");
+	t += 32600;
 	// distance
-	c.after_ptt = false;
+	c = cfg_default();
+	c.smart = false;
+	c.interval_s = 0;
 	c.distance_m = 500;
 	pos.lat += 40000;	// about 445 m north
 	CHECK(aprs_beacon_due(&b, &c, &pos, t + 60000) == APRS_WHY_NONE, "445 m");

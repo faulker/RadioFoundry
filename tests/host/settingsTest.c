@@ -860,6 +860,15 @@ static void test_crash_bits(void)
 	settings_set_crash_mode(&s, 1);
 	CHECK(settings_crash_mode(&s) == 1 && (s.accent & 0x0F) == (5 | SETTINGS_ACCENT_PLAIN) && !(s.accent & 0xC0));
 	CHECK(!(s.updown_home & 0x80));		// bit 7 stays free
+	// Up / Down's later functions and the knob's are in home_nav: each keeps the other and the crash target
+	uint16_t crash = settings_crash_contact(&s);
+	settings_set_knob_home(&s, 3);
+	CHECK(settings_updown_home(&s) == 1 && settings_knob_home(&s) == 3);
+	settings_set_updown_home(&s, 4);
+	CHECK(settings_updown_home(&s) == 4 && settings_updown_home_of(s.updown_home) == 0);	// older firmware: the channel
+	CHECK(settings_knob_home(&s) == 3 && settings_crash_contact(&s) == crash);
+	settings_set_updown_home(&s, 1);
+	CHECK(settings_updown_home(&s) == 1 && settings_updown_home_of(s.updown_home) == 1 && settings_knob_home(&s) == 3);
 	s.theme = 0xFF;				// bits 0-1 have no out-of-range value: 3 is the night theme
 	CHECK(settings_theme(&s) == 3);
 }
@@ -1060,8 +1069,9 @@ static void test_settings_layout(void)
 		{ offsetof(settings_t, bt_off), 406 },
 		{ offsetof(settings_t, bt_flags), 407 },
 		{ offsetof(settings_t, aes_mi_res), 408 },
+		{ offsetof(settings_t, home_nav), 412 },
 	};
-	CHECK(sizeof(settings_t) == 412);
+	CHECK(sizeof(settings_t) == 416);
 	for (unsigned i = 0; i < sizeof(offs) / sizeof(offs[0]); i++) {
 		if (offs[i].got != offs[i].want) {
 			printf("FAIL settings_t field %u at %zu, layout 1 has it at %zu\n", i, offs[i].got, offs[i].want);

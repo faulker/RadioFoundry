@@ -186,6 +186,70 @@ so (the debug link's `dual.both`).
 `ui_svc_receivers()` is 2 on such a radio, and `ui_svc_dual_rx(pane)` reports each pane's own receiver while the
 second one has its channel: the dual watch screens then show a call on each pane at once.
 
+### 2.3 Bandscope (CONFIG_BANDSCOPE)
+
+Tools > Bandscope (0, unless Rooms is built or a received zone waits, which take it) shows the band around the channel's receive frequency as 80 bars. The switch is off unless a board turns it on, as each board needs its settle time checked.
+
+There is one receiver, so the scope retunes it: the radio task (`radio_sm.c` `scope_tick`) reads the signal level `BANDSCOPE_SETTLE_MS` after each retune (`BANDSCOPE_SETTLE_WIDE_MS` for bars over 12.5 kHz, read with the 25 kHz bandwidth), then moves on. While the scope is open the radio doesn't receive its channel. Opening it stops a scan, ends the reception and lets go of the DMR modem or air mode. Closing it tunes the channel again. It doesn't open while the radio transmits or in hotspot mode.
+
+| Bar | Shown | Readings a bar |
+|---|---|---|
+| 5 kHz | 400 kHz | 1 |
+| 12.5 kHz (default) | 1000 kHz | 1 |
+| 25 kHz | 2000 kHz | 1 |
+| 50 kHz | 4000 kHz | 2 |
+| 100 kHz | 8000 kHz | 4 |
+
+A bar with several readings shows the strongest and takes its frequency when that is 6 dB over the bar's first reading, so the cursor's frequency doesn't wander over noise. Frequencies outside the radio's bands stay empty.
+
+| Key | Does |
+|---|---|
+| Up, Down, knob | Moves the cursor |
+| 2, 8 | Zooms in, out around the cursor |
+| 4, 6 | Moves half a screen down, up |
+| 5 | Brings the cursor to the middle |
+| # | Takes a start and a stop frequency (six digits each, in kHz) and shows them with the narrowest bars that fit: 5, 12.5 or a multiple of 25 kHz, one reading each 25 kHz |
+| 0 | Listens at the cursor (FM) until pressed again |
+| Monitor key | Listens while held |
+| OK | Goes Home with the VFO on the cursor's frequency |
+| PTT | Stops the scope and doesn't transmit: the screen doesn't show what it would transmit on |
+
+### 2.4 Nearby scan (CONFIG_NEARBY)
+
+Tools > Nearby scan (the "Nearby" row of Tools > Scan with scan lists built in, 2.5) scans the 16 channels closest to us, nearest first, from the whole codeplug and not only the zone in use. It takes every channel in a receive band that has its location set to be used (`open-firmware-cps.md` 7.3.3) and that no scan leaves out (neither scan skip set). Our position is the one in use (Settings > Location: GPS, host or fixed). Without one, or without such a channel, a message says so and nothing starts. The switch needs `CONFIG_SCAN` and `CONFIG_APRS` and is off unless a board turns it on.
+
+| Part | Where |
+|---|---|
+| The list: distances, order, following us | `core/radio/nearby.c`, on the UI task |
+| Channel locations, a block of records at a time | `codeplug_channel_locations` |
+| The list as a zone | `radio_sm.c` `nearby_take` and `nearby_leave` |
+
+The radio core puts the list in the place of the zone and runs the zone scan over it, so hold, resume, skip and PTT work as in any zone scan. Priority is off, as the first channel isn't one the user picked. The zone line shows `Nearby` and the distance measured when the list was built.
+
+While the scan runs, a move of 1 km (`NEARBY_MOVE_M`) builds the list again, one block of channels a UI tick. The scan takes the new list at its next stop, and a channel skipped before stays skipped if it is still in it. A scan holding on a signal isn't moved off it.
+
+After the scan stops, the radio stays on the channel it was on, and the channel keys step through the list. Zone up or down goes back to the zone before it, as does picking a zone or a channel. The list is never saved: the radio starts in the zone it was in before. Dual watch can't start and roaming is off meanwhile, as both name channels by their place in a zone.
+
+### 2.5 Scan lists (CONFIG_SCAN_LISTS)
+
+Tools > Scan opens a menu of everything a scan can run over, in place of starting the zone's scan at once:
+
+| Row | OK |
+|---|---|
+| Stop scan (only while one runs) | Stops where the scan is |
+| This zone (in the VFO: This band) | Scans the codeplug's zone or the VFO's band, also from a list or the nearby channels the radio is on: then from the zone's first channel (`RSCAN_ZONE`) |
+| Nearby (`CONFIG_NEARBY`) | The nearby scan (2.4) |
+| The scan lists | Scans the list |
+| New list | Opens an empty list to edit |
+
+A side key set to Scan still starts and stops a scan at once. On a list it scans that list again.
+
+The lists are the codeplug's (`open-firmware-cps.md` 7.3.9): up to 64 lists of 32 channels from anywhere in the codeplug, each with its number of channels. The actions key (**#**, P2 on some radios) or holding OK opens a list to edit: "Add channel", "Rename", then its channels. OK on a channel takes it out. "Add channel" lists every stored channel the list doesn't hold, found by number or name like the zone editor's, and stays open to add more. "New list" opens an empty one, stored with its first channel (as "List" and its slot number) or its first name. The channel in use plays no part in editing, as a running scan changes it. Lists are ordered and deleted with a CPS. The switch needs `CONFIG_SCAN` and `CONFIG_ZONE_EDIT` and is off unless a board turns it on.
+
+The list takes the place of the zone as the nearby scan's does (2.4), with the same rules for leaving it, dual watch, roaming and what is saved. It differs in two ways: the channels' scan skip flags are ignored, as each was picked for the list, and the zone line shows the list's name. A list needs two channels that exist.
+
+A change is written by a storage job and answered on the UI task (`ui_scan_list_done`). It doesn't bump `codeplug_serial`, so the radio stays on the list or the nearby channel it is on. A change to the list being scanned starts its scan again with the new channels.
+
 ## 3. FM transmit extras
 
 ### 3.1 Busy channel lockout and TX inhibit
@@ -837,7 +901,7 @@ the transmit checks run as on battery.
 
 A board with `CAP_NO_BATTERY` (a mobile on a fixed supply) has no battery monitor. The core never reads
 `battery_mv`, the level stays ok, `battery_pct` and `battery_mv` stay 0, and nothing warns or refuses a transmission
-for the battery. The UI shows no battery icon, percentage, Battery saver setting or Low battery warning setting. The
+for the battery. The UI shows no battery icon or percentage, and no Battery, Battery saver or Low battery warning row in the settings. The
 debug link reports `battery=none` (with `battery_pct=0` and `battery_mv=0`), `/status` leaves
 `battery_pct` and `battery_mv` out, and SNMP reports rfoundryBatteryVoltage 0, rfoundryBatteryPercent 0 and rfoundryBatteryState
 ok(1) without ever sending rfoundryLowBattery.

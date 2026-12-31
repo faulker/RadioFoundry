@@ -3,8 +3,8 @@
 // ADC0, one channel at a time by software trigger: a board's key ladders, knobs and supply sense. A conversion takes
 // a few microseconds, so callers from any task share it inside a short critical section.
 //
-// The stream (receive audio): ADC2 on its own, so the reads above never cost the stream a sample. TIMER7's update
-// starts each conversion, so the sample times are the crystal's, with no interrupt latency in them, and DMA1 channel 4
+// The stream (receive audio): ADC2 on its own, so the reads above never cost the stream a sample. TIMER7's update (on a
+// board with ADC_STREAM_TIMER4, TIMER4's channel 0, whose pin stays the board's) starts each conversion, so the sample times are the crystal's, with no interrupt latency in them, and DMA1 channel 4
 // stores each reading in a circular buffer. Its half and full transfer interrupts are the reader's (mcu_io.h). The
 // whole of the GD32F303's SRAM is reachable by DMA
 #include "platform.h"
@@ -16,6 +16,17 @@
 
 static bool ready;
 #define STREAM_DMA_CH	4u
+
+#ifndef ADC_STREAM_TIMER4
+#define ADC_STREAM_TIMER4	0
+#endif
+#if ADC_STREAM_TIMER4
+#define STREAM_TIMER		TIMER4_BASE
+#define STREAM_TRIGGER		ADC_CTL1_ETSRC_T4_CH0
+#else
+#define STREAM_TIMER		TIMER7_BASE
+#define STREAM_TRIGGER		ADC_CTL1_ETSRC_T7_TRGO
+#endif
 
 // Calibrate ADC b (on, its clock on) and leave it on
 static void calibrate(uint32_t b)
@@ -82,7 +93,12 @@ void gd32_adc_stream_start(uint8_t ch, uint32_t hz, uint16_t *buf, uint16_t len)
 	static bool cal;
 
 	gd32_adc_stream_stop();
+#if ADC_STREAM_TIMER4
+	RCU_APB2EN |= RCU_APB2EN_ADC2EN;
+	RCU_APB1EN |= RCU_APB1EN_TIMER4EN;
+#else
 	RCU_APB2EN |= RCU_APB2EN_ADC2EN | RCU_APB2EN_TIMER7EN;
+#endif
 	RCU_AHBEN |= RCU_AHBEN_DMA1EN;
 	(void)RCU_AHBEN;
 	ch &= 0x1Fu;
@@ -99,7 +115,7 @@ void gd32_adc_stream_start(uint8_t ch, uint32_t hz, uint16_t *buf, uint16_t len)
 		calibrate(ADC2_BASE);
 		cal = true;
 	}
-	ADC_CTL1(ADC2_BASE) = ADC_CTL1_ADCON | ADC_CTL1_DMA | ADC_CTL1_ETERC | ADC_CTL1_ETSRC_T7_TRGO;
+	ADC_CTL1(ADC2_BASE) = ADC_CTL1_ADCON | ADC_CTL1_DMA | ADC_CTL1_ETERC | STREAM_TRIGGER;
 
 	DMA_INTC(DMA1_BASE) = DMA_INTC_ALL(STREAM_DMA_CH);
 	DMA_CHPADDR(DMA1_BASE, STREAM_DMA_CH) = (uint32_t)&ADC_RDATA(ADC2_BASE);
@@ -109,13 +125,21 @@ void gd32_adc_stream_start(uint8_t ch, uint32_t hz, uint16_t *buf, uint16_t len)
 		DMA_CHCTL_CMEN | DMA_CHCTL_HTFIE | DMA_CHCTL_FTFIE | DMA_CHCTL_PRIO_HIGH;
 	DMA_CHCTL(DMA1_BASE, STREAM_DMA_CH) |= DMA_CHCTL_CHEN;
 
-	TIMER_CTL0(TIMER7_BASE) = TIMER_CTL0_UPS;
-	TIMER_CTL1(TIMER7_BASE) = TIMER_CTL1_MMC_UPDATE;
-	TIMER_PSC(TIMER7_BASE) = 0;
-	TIMER_CAR(TIMER7_BASE) = SystemCoreClock / hz - 1u;
-	TIMER_SWEVG(TIMER7_BASE) = TIMER_SWEVG_UPG;
-	TIMER_INTF(TIMER7_BASE) = 0;
-	TIMER_CTL0(TIMER7_BASE) |= TIMER_CTL0_CEN;
+	TIMER_CTL0(STREAM_TIMER) = TIMER_CTL0_UPS;
+#if !ADC_STREAM_TIMER4
+	TIMER_CTL1(STREAM_TIMER) = TIMER_CTL1_MMC_UPDATE;
+#endif
+	TIMER_PSC(STREAM_TIMER) = 0;
+	TIMER_CAR(STREAM_TIMER) = SystemCoreClock / hz - 1u;
+#if ADC_STREAM_TIMER4
+	// Channel 0 high for the first half of each period: one rising edge, one conversion
+	TIMER_CHCTL0(STREAM_TIMER) = TIMER_CHCTL_PWM0;
+	TIMER_CHCV(STREAM_TIMER, 0) = SystemCoreClock / hz / 2u;
+	TIMER_CHCTL2(STREAM_TIMER) = TIMER_CHCTL2_CH0EN;
+#endif
+	TIMER_SWEVG(STREAM_TIMER) = TIMER_SWEVG_UPG;
+	TIMER_INTF(STREAM_TIMER) = 0;
+	TIMER_CTL0(STREAM_TIMER) |= TIMER_CTL0_CEN;
 }
 
 void gd32_adc_stream_stop(void)
@@ -123,7 +147,7 @@ void gd32_adc_stream_stop(void)
 	if (!(RCU_APB2EN & RCU_APB2EN_ADC2EN)) {
 		return;
 	}
-	TIMER_CTL0(TIMER7_BASE) = 0;
+	TIMER_CTL0(STREAM_TIMER) = 0;
 	DMA_CHCTL(DMA1_BASE, STREAM_DMA_CH) = 0;
 	DMA_INTC(DMA1_BASE) = DMA_INTC_ALL(STREAM_DMA_CH);
 	ADC_CTL1(ADC2_BASE) &= ~ADC_CTL1_DMA;

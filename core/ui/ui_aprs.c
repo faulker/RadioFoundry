@@ -79,7 +79,7 @@ static const tr_id_t interval_names[] = { TRN(VALUE_OFF, "Off"), TRN(VALUE_1_MIN
 // aprs_path_t order; the text is aprs_path_text()'s, kept here so the page builds without APRS (the simulator)
 static const tr_id_t path_names[APRS_PATH_COUNT] = { TRN(VALUE_NONE, "None"), TRX(APRS_VALUE_WIDE1_1, "WIDE1-1"),
 	TRX(APRS_VALUE_WIDE1_1_WIDE2_1, "WIDE1-1,WIDE2-1"), TRX(APRS_VALUE_WIDE2_1, "WIDE2-1"),
-	TRX(APRS_VALUE_WIDE2_2, "WIDE2-2") };
+	TRX(APRS_VALUE_WIDE2_2, "WIDE2-2"), TRX(APRS_VALUE_WIDE1_1_WIDE2_2, "WIDE1-1,WIDE2-2") };
 static const tr_id_t via_names[] = { TRX(APRS_VALUE_AFSK, "AFSK"), TRX(APRS_VALUE_DMR, "DMR"),
 	TRN(APRS_VALUE_BOTH, "Both") };
 static const tr_id_t pos_names[] = { TRN(VALUE_AUTO, "Auto"), TRX(WORD_GPS, "GPS"), TRN(POS_VALUE_COMPUTER, "Computer"),
@@ -368,7 +368,7 @@ static void aprs_select(uint16_t i, bool hold)
 		if (!rf_send()) {
 			return;
 		}
-		c.path = (uint8_t)((c.path + 1u) % APRS_PATH_COUNT);	// none, then more hops; WIDE2-2 wraps to none
+		c.path = (uint8_t)((c.path + 1u) % APRS_PATH_COUNT);	// aprs_path_t order; the last wraps to none
 		break;
 	case AP_SSID:
 		if (!rf_send()) {
@@ -404,7 +404,7 @@ const ui_scr_def_t ui_aprs_screen = {
 // --- Stations heard (receive builds) ---
 
 #if CONFIG_APRS_RX
-static char station_call[AX25_CALL_LEN + 4];
+char ui_aprs_station_call[AX25_CALL_LEN + 4];	// the station open, or picked on the radar
 #endif
 
 static uint16_t heard_count(void) { return ui_svc_aprs_station_count(); }
@@ -415,7 +415,7 @@ static void heard_select(uint16_t i, bool hold)
 #if CONFIG_APRS_RX
 	aprs_station_t s;
 	if (ui_svc_aprs_station((uint8_t)i, &s)) {
-		str_copy(station_call, sizeof station_call, s.call);
+		str_copy(ui_aprs_station_call, sizeof ui_aprs_station_call, s.call);
 		ui_push(SCR_APRS_STATION, 0);
 	}
 #else
@@ -447,9 +447,29 @@ static void heard_item(uint16_t i, ui_item_t *it)
 	}
 }
 
+#if CONFIG_APRS_RADAR
+// 0: the same stations on the radar
+static bool heard_key(const input_event_t *ev)
+{
+	if (ev->action != ACT_DIGIT_0 || ev->gesture != GESTURE_PRESS) {
+		return false;
+	}
+	aprs_station_t s;
+	if (ui_svc_aprs_station((uint8_t)ui_frame()->focus, &s)) {
+		str_copy(ui_aprs_station_call, sizeof ui_aprs_station_call, s.call);	// picked there too, if it has a position
+	}
+	ui_push(SCR_APRS_RADAR, 0);
+	return true;
+}
+#endif
+
 const ui_scr_def_t ui_aprs_heard_screen = {
 	.name = "aprs-heard", .flags = SF_LIST | SF_FIELD, .prefix = TRN(APRS_TITLE_HEARD, "Heard"),
+#if CONFIG_APRS_RADAR
+	.hint = TRN(APRS_HINT_HEARD, "OK open  0 radar"), .key = heard_key,
+#else
 	.hint = TRN(HINT_BACK, "Back"),
+#endif
 	.empty = TRN(APRS_EMPTY_NOTHING_HEARD, "Nothing heard yet"),
 	.count = heard_count, .item = heard_item, .select = heard_select,
 };
@@ -480,7 +500,7 @@ static uint8_t station_rows(const aprs_station_t *s, uint8_t shown[ST_COUNT], ui
 static uint16_t station_count(void)
 {
 	aprs_station_t s;
-	if (!ui_svc_aprs_station_find(station_call, &s)) {
+	if (!ui_svc_aprs_station_find(ui_aprs_station_call, &s)) {
 		return 2;
 	}
 	uint8_t shown[ST_COUNT];
@@ -492,7 +512,7 @@ static uint16_t station_count(void)
 static void station_item(uint16_t i, ui_item_t *it)
 {
 	aprs_station_t s;
-	bool found = ui_svc_aprs_station_find(station_call, &s);
+	bool found = ui_svc_aprs_station_find(ui_aprs_station_call, &s);
 	if (i == 0) {
 		str_copy(it->label, sizeof it->label, TR(WORD_MESSAGE, "Message"));
 		return;
@@ -554,12 +574,12 @@ static void station_item(uint16_t i, ui_item_t *it)
 	str_copy(it->label, sizeof it->label, label);
 }
 
-static const char *station_title(void) { return station_call; }
+static const char *station_title(void) { return ui_aprs_station_call; }
 static void station_select(uint16_t i, bool hold)
 {
 	(void)hold;
 	if (i == 0) {
-		ui_aprs_compose(station_call);
+		ui_aprs_compose(ui_aprs_station_call);
 	}
 }
 #else

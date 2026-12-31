@@ -48,7 +48,7 @@ static bool same_channel(const channel_t *a, const channel_t *b)
 	       a->rx_only == b->rx_only && a->color_code == b->color_code && a->timeslot == b->timeslot &&
 	       a->contact == b->contact && a->listen_list == b->listen_list && a->dmr_id == b->dmr_id && a->dmo == b->dmo &&
 	       a->vox == b->vox && a->scan_skip == b->scan_skip && a->no_beep == b->no_beep && a->no_eco == b->no_eco &&
-	       a->tone_burst == b->tone_burst;
+	       a->tone_burst == b->tone_burst && a->aprs == b->aprs;
 }
 
 static channel_t make(const char *name, uint32_t rx, uint32_t tx)
@@ -170,6 +170,20 @@ static void test_encode(void)
 	CHECK(r[0x2A] == 0xAF && codeplug_openfw_decode(r, &d) && d.accept_bad_crc && !d.tone_burst);
 	r[0x2A] = 0x30;
 	CHECK(codeplug_openfw_decode(r, &d) && !d.accept_bad_crc);
+	// The APRS configuration (byte 0x2D, 1..8): set, cleared, and a byte that means nothing reads as none and stays
+	d.aprs = 3;
+	codeplug_openfw_encode(&d, r);
+	CHECK(r[0x2D] == 3 && codeplug_openfw_decode(r, &d) && d.aprs == 3);
+	d.aprs = 0;
+	codeplug_openfw_encode(&d, r);
+	CHECK(r[0x2D] == 0);
+	r[0x2D] = 0xFF;
+	CHECK(codeplug_openfw_decode(r, &d) && d.aprs == 0);
+	codeplug_openfw_encode(&d, r);
+	CHECK(r[0x2D] == 0xFF);
+	d.aprs = 1;
+	codeplug_openfw_encode(&d, r);
+	CHECK(r[0x2D] == 1);
 }
 
 static void test_materialize(void)
@@ -868,6 +882,69 @@ static void test_foreign(void)
 	free(before);
 }
 
+// Scan lists (open-firmware-cps.md 7.3.9): the stored bytes, lists another program wrote, and a change that isn't one
+// of a channel or zone
+static void test_scan_lists(void)
+{
+	uint8_t used[CODEPLUG_SCAN_LISTS / 8];
+	zone_t z;
+	fresh();
+	CHECK(!codeplug_scan_lists(used) && used[0] == 0 && !codeplug_scan_list(0, &z));	// nothing stored yet
+	channel_t c = make("One", 446006250, 446006250);
+	for (uint16_t n = 1; n <= 40; n++) {
+		CHECK(codeplug_set_channel(n, &c));
+	}
+	CHECK(codeplug_set_channel(300, &c));
+	const uint32_t serial = codeplug_serial();
+	uint8_t *bank = &sim_flash_data[EE + 0x1790];
+	CHECK(codeplug_scan_lists(used) && used[0] == 0);
+	CHECK(codeplug_scan_list_toggle(0, 41) == CODEPLUG_LIST_FAILED && bank[0] == 0xFF);	// no such channel
+	CHECK(codeplug_scan_list_toggle(CODEPLUG_SCAN_LISTS, 1) == CODEPLUG_LIST_FAILED);
+	CHECK(codeplug_scan_list_toggle(1, 300) == CODEPLUG_LIST_ADDED);
+	CHECK(codeplug_scan_list_toggle(1, 7) == CODEPLUG_LIST_ADDED);
+	const uint8_t *r = &bank[64 + 88];
+	CHECK(bank[1] == 1 && memcmp(r, "List 2\xFF\xFF", 8) == 0 && r[14] == 0xFF);
+	CHECK(r[16] == 0x2D && r[17] == 1 && r[18] == 8 && r[19] == 0 && r[20] == 0);	// number + 1
+	CHECK(codeplug_scan_lists(used) && used[0] == 2 && used[1] == 0);
+	CHECK(codeplug_scan_list(1, &z) && strcmp(z.name, "List 2") == 0 && z.count == 2 && z.channels[0] == 300 && z.channels[1] == 7);
+	// Out again; an empty list stays
+	CHECK(codeplug_scan_list_toggle(1, 300) == CODEPLUG_LIST_REMOVED);
+	CHECK(codeplug_scan_list(1, &z) && z.count == 1 && z.channels[0] == 7);
+	CHECK(codeplug_scan_list_toggle(1, 7) == CODEPLUG_LIST_REMOVED);
+	CHECK(codeplug_scan_list(1, &z) && z.count == 0);
+	// The last slot, filled to the end
+	for (uint16_t n = 1; n <= CODEPLUG_SCAN_LIST_MAX; n++) {
+		CHECK(codeplug_scan_list_toggle(63, n) == CODEPLUG_LIST_ADDED);
+	}
+	CHECK(codeplug_scan_list_toggle(63, 33) == CODEPLUG_LIST_FULL);
+	CHECK(codeplug_scan_list(63, &z) && strcmp(z.name, "List 64") == 0 && z.count == 32 && z.channels[31] == 32);
+	CHECK(codeplug_scan_list_toggle(63, 32) == CODEPLUG_LIST_REMOVED);
+	CHECK(codeplug_scan_list(63, &z) && z.count == 31);
+	CHECK(bank[64 + 64 * 88] == 0xFF);		// nothing past the bank
+	// Another program's: "selected channel" (1) and a channel deleted since are passed over, its other fields kept
+	uint8_t *w = &bank[64 + 2 * 88];
+	memset(w, 0, 88);
+	memcpy(w, "FIFTEEN CHARS 1", 15);
+	w[15] = 0x30;
+	w[16] = 1; w[18] = 5; w[20] = 200; w[22] = 6;
+	w[80] = 9; w[86] = 40;
+	bank[2] = 1;
+	CHECK(codeplug_scan_list(2, &z) && strcmp(z.name, "FIFTEEN CHARS 1") == 0 && z.count == 2 && z.channels[0] == 4 && z.channels[1] == 5);
+	CHECK(codeplug_scan_list_toggle(2, 9) == CODEPLUG_LIST_ADDED);
+	CHECK(w[15] == 0x30 && w[16] == 1 && w[20] == 200 && w[24] == 10 && w[80] == 9 && w[86] == 40);
+	// Names: the padding, the rest of the record kept, a free slot named first
+	CHECK(codeplug_scan_list_rename(2, "") == CODEPLUG_LIST_FAILED);
+	CHECK(codeplug_scan_list_rename(2, "SIXTEEN CHARS 16") == CODEPLUG_LIST_FAILED);
+	CHECK(codeplug_scan_list_rename(CODEPLUG_SCAN_LISTS, "x") == CODEPLUG_LIST_FAILED);
+	CHECK(codeplug_scan_list_rename(2, "Trip") == CODEPLUG_LIST_RENAMED && memcmp(w, "Trip\xFF\xFF", 6) == 0 && w[14] == 0xFF);
+	CHECK(w[15] == 0x30 && w[18] == 5 && w[80] == 9 && codeplug_scan_list(2, &z) && strcmp(z.name, "Trip") == 0 && z.count == 3);
+	CHECK(codeplug_scan_list_rename(5, "FIFTEEN CHARS 1") == CODEPLUG_LIST_RENAMED && bank[5] == 1);
+	CHECK(codeplug_scan_list(5, &z) && strcmp(z.name, "FIFTEEN CHARS 1") == 0 && z.count == 0);
+	CHECK(codeplug_scan_list_toggle(5, 3) == CODEPLUG_LIST_ADDED);
+	CHECK(codeplug_scan_list(5, &z) && strcmp(z.name, "FIFTEEN CHARS 1") == 0 && z.count == 1);
+	CHECK(codeplug_serial() == serial);
+}
+
 int main(void)
 {
 	test_encode();
@@ -881,6 +958,7 @@ int main(void)
 	test_aprs_path();
 #endif
 	test_quick_keys();
+	test_scan_lists();
 #if CONFIG_DMR
 	test_first_contact();
 #endif

@@ -87,6 +87,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "radio/bandscope.h"
+#include "radio/nearby.h"
 #include "ui_sim.h"
 #if CONFIG_SATELLITE_TLE
 #include "satellite/store.h"
@@ -107,6 +109,7 @@
 #include "hotspot/hotspot.h"
 #include "stubentry/stub_entry.h"
 #include "ui/ui_svc_aprs.h"
+#include "dmr/dmrAes.h"
 #include "dmr/dmrDataService.h"
 #include "codeplug/codeplug_tag.h"
 #if CONFIG_P25
@@ -553,6 +556,7 @@ static struct {
 	bool evicted;
 	bool no_speed, no_course, zero_motion, no_station_pos, same_age, empty_text, long_text;
 	bool reordered;		// a packet moves the second station to the front
+	bool many;		// "aprs:many": six stations, five with a position
 	bool no_pos;		// "aprs:nopos": no position of our own (no GPS fix, no fixed position)
 	aprs_cfg_t cfg;
 	uint32_t sent;
@@ -595,19 +599,19 @@ bool ui_svc_aprs_send_now(void)
 	aprs_sim.sent++;
 	return true;
 }
-uint8_t ui_svc_aprs_station_count(void) { return aprs_sim.off || aprs_sim.evicted ? 0 : 2; }
+uint8_t ui_svc_aprs_station_count(void) { return aprs_sim.off || aprs_sim.evicted ? 0 : aprs_sim.many ? 6 : 2; }
 bool ui_svc_aprs_station(uint8_t i, aprs_station_t *out)
 {
-	static const char *const calls[] = { "Q4WABC-15", "QJ4XYZ" };	// the longest call there is, and one without a position
-	if (aprs_sim.off || aprs_sim.evicted || i >= 2)
+	static const char *const calls[] = { "Q4WABC-15", "QJ4XYZ", "Q0TST-7", "Q0TST-9", "Q1NEAR", "Q2FAR-1" };	// the longest call there is, and one without a position
+	if (aprs_sim.off || aprs_sim.evicted || i >= ui_svc_aprs_station_count())
 		return false;
 	memset(out, 0, sizeof *out);
-	i ^= aprs_sim.reordered ? 1u : 0u;
+	i ^= aprs_sim.reordered && i < 2u ? 1u : 0u;
 	strcpy(out->call, calls[i]);
 	out->heard_ms = now_ms > 60000u * (i + 1u) ? now_ms - 60000u * (i + 1u) : 0;
 	out->direct = i == 0;
-	out->has_pos = i == 0 && !aprs_sim.no_station_pos;
-	out->lat = 338000000;	// 14.5 km NE of our fixed position (ui_svc_aprs_view)
+	out->has_pos = i != 1 && !aprs_sim.no_station_pos;
+	out->lat = 338000000 + i;	// 14.5 km NE of our fixed position (ui_svc_aprs_view)
 	out->lon = -840000000;
 	out->speed_kn = aprs_sim.no_speed || i != 0 ? 0xFFFFu : aprs_sim.zero_motion ? 0 : 10;
 	out->course = aprs_sim.no_course || i != 0 ? 0xFFFFu : aprs_sim.zero_motion ? 0 : 40;
@@ -632,8 +636,11 @@ bool ui_svc_aprs_range(const aprs_station_t *s, uint32_t *m, uint16_t *deg)
 {
 	if (aprs_sim.off || aprs_sim.no_call || aprs_sim.no_pos || !s->has_pos)
 		return false;
-	*m = 14461;
-	*deg = 40;
+	static const uint32_t far[] = { 14461, 0, 3200, 8700, 420, 61000 };
+	static const uint16_t way[] = { 40, 0, 300, 175, 90, 230 };
+	const uint8_t i = (uint8_t)(s->lat - 338000000);
+	*m = far[i];
+	*deg = way[i];
 	return true;
 }
 uint8_t ui_svc_aprs_msg_count(void) { return aprs_sim.message ? 1 : 0; }
@@ -1602,8 +1609,25 @@ void radio_req_channel_step(int8_t dir)
 	view.zone_pos = (uint16_t)((view.zone_pos + view.zone_size + dir) % view.zone_size);
 	load_channel();
 }
+#if CONFIG_BANDSCOPE
+// One finished sweep: a quiet band, a strong signal on the middle and a weaker one above it
+void radio_req_bandscope(uint32_t center_hz, uint32_t width_hz)
+{
+	bandscope.running = center_hz != 0;
+	bandscope.listening = false;
+	if (center_hz == 0) {
+		return;
+	}
+	bandscope_begin(center_hz, width_hz, now_ms);
+	while (bandscope.sweeps == 0) {
+		const uint8_t bin = bandscope.bin;
+		bandscope_put(bin == BANDSCOPE_BINS / 2u ? -62 : bin == 60 ? -88 : -122 + bin * 7 % 5, now_ms);
+	}
+}
+void radio_req_monitor_latch(bool on) { bandscope.listening = on && bandscope.running; changed(); }
+#endif
 void radio_req_zone_pos(uint16_t pos) { retune(); view.vfo = false; view.zone_pos = pos; load_channel(); }
-void radio_req_zone(uint16_t index) { retune(); view.zone_index = index; view.zone_pos = 0; load_channel(); }
+void radio_req_zone(uint16_t index) { retune(); view.list = RADIO_LIST_NONE; view.zone_index = index; view.zone_pos = 0; load_channel(); }
 static void sim_vfo(bool on);
 void radio_req_vfo(bool on)
 {
@@ -2178,6 +2202,101 @@ bool ui_svc_save_channel(void)
 	changed();
 	return true;
 }
+#if CONFIG_NEARBY
+// The nearby scan: "nearby:N" sets what its start finds (nearby_start_t)
+static uint8_t sim_nearby;
+nearby_start_t nearby_start(uint32_t t_ms) { (void)t_ms; return (nearby_start_t)sim_nearby; }
+void nearby_tick(bool scanning, uint32_t t_ms) { (void)scanning; (void)t_ms; }
+#endif
+#if CONFIG_NEARBY || CONFIG_SCAN_LISTS
+void radio_req_scan(uint8_t cmd)
+{
+	view.scan = cmd == RSCAN_VFO ? 2 : 1;
+	if (cmd == RSCAN_NEARBY) {
+		view.vfo = false;
+		view.list = RADIO_LIST_NEARBY;
+		snprintf(view.zone_name, sizeof view.zone_name, "Nearby 12.3km");
+	} else if (view.list) {
+		view.list = RADIO_LIST_NONE;
+		if (codeplug_zone(view.zone_index, &ui_tmp_zone))
+			memcpy(view.zone_name, ui_tmp_zone.name, sizeof view.zone_name);
+	}
+	changed();
+}
+#endif
+#if CONFIG_SCAN_LISTS
+// Two lists: slot 0 with channels 1 and 3, slot 2 with one; a change lands at the next poll
+static zone_t sim_lists[3];
+static uint8_t sim_lists_used, sim_list_slot, sim_list_did;
+static void sim_lists_reset(void)
+{
+	static const zone_t start[3] = { { .name = "Commute", .count = 2, .channels = { 1, 3 } }, { .name = "" },
+					 { .name = "Lone", .count = 1, .channels = { 2 } } };
+	memcpy(sim_lists, start, sizeof sim_lists);
+	sim_lists_used = 5;
+	sim_list_did = 0;
+}
+bool codeplug_scan_lists(uint8_t slots[CODEPLUG_SCAN_LISTS / 8])
+{
+	memset(slots, 0, CODEPLUG_SCAN_LISTS / 8);
+	slots[0] = sim_lists_used;
+	return true;
+}
+bool codeplug_scan_list(uint8_t slot, zone_t *out)
+{
+	if (slot > 2 || (sim_lists_used >> slot & 1) == 0)
+		return false;
+	*out = sim_lists[slot];
+	return true;
+}
+bool ui_svc_scan_list_toggle(uint8_t slot, uint16_t channel)
+{
+	if (slot > 2)
+		return false;
+	zone_t *z = &sim_lists[slot];
+	sim_list_slot = slot;
+	sim_list_did = CODEPLUG_LIST_ADDED + 1;
+	if ((sim_lists_used >> slot & 1) == 0)
+		snprintf(z->name, sizeof z->name, "List %u", slot + 1u);
+	sim_lists_used |= (uint8_t)(1u << slot);
+	for (uint16_t i = 0; i < z->count; i++) {
+		if (z->channels[i] == channel) {
+			memmove(&z->channels[i], &z->channels[i + 1u], (z->count - i - 1u) * sizeof z->channels[0]);
+			z->count--;
+			sim_list_did = CODEPLUG_LIST_REMOVED + 1;
+			return true;
+		}
+	}
+	z->channels[z->count++] = channel;
+	return true;
+}
+bool ui_svc_scan_list_rename(uint8_t slot, const char *name)
+{
+	if (slot > 2)
+		return false;
+	snprintf(sim_lists[slot].name, sizeof sim_lists[slot].name, "%s", name);
+	sim_lists_used |= (uint8_t)(1u << slot);
+	sim_list_slot = slot;
+	sim_list_did = CODEPLUG_LIST_RENAMED + 1;
+	return true;
+}
+void ui_svc_scan_lists_poll(void)
+{
+	if (sim_list_did != 0) {
+		const uint8_t did = sim_list_did;
+		sim_list_did = 0;
+		ui_scan_list_done(sim_list_slot, (codeplug_list_t)(did - 1u));
+	}
+}
+void radio_req_scan_list(uint8_t slot)
+{
+	view.vfo = false;
+	view.scan = 1;
+	view.list = RADIO_LIST_SCAN;
+	memcpy(view.zone_name, sim_lists[slot].name, sizeof view.zone_name);
+	changed();
+}
+#endif
 bool ui_svc_scan(bool on)
 {
 	view.scan = on ? (view.vfo ? 2 : 1) : 0;	// scan_kind_t: zone, VFO
@@ -3012,6 +3131,7 @@ static bool sim_aes_keys;	// aeskeys
 void ui_svc_next_aes_key(channel_t *c)
 {
 	static const uint16_t refs[] = { 1, 8 };	// key ID + 1
+	static const uint8_t algs[] = { DMR_AES_ALG_AES256, DMR_AES_ALG_ARC4 };
 	unsigned i = 0;
 
 	if (c->kind == CODEPLUG_KIND_DMR_AES)
@@ -3021,16 +3141,21 @@ void ui_svc_next_aes_key(channel_t *c)
 		c->kind = CODEPLUG_KIND_NONE;
 		c->system = CODEPLUG_SYSTEM_NONE;
 		c->aes_ref = 0;
+		c->aes_alg = 0;
 		return;
 	}
 	c->kind = CODEPLUG_KIND_DMR_AES;
 	c->system = 2;
 	c->aes_ref = refs[i];
+	c->aes_alg = CONFIG_DMR_ARC4 ? algs[i] : DMR_AES_ALG_AES256;
 }
 #endif
 
 void sim_reset(const sim_geom_t *g, sim_map_t map)
 {
+#if CONFIG_SCAN_LISTS
+	sim_lists_reset();
+#endif
 	emergency_on = false;
 	sim_foreign = sim_held = false;
 	disp.width = g->w;
@@ -3051,6 +3176,7 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	board.side_keys = maps[map].side;
 	board.side_key_names = maps[map].names;
 	board.side_key_count = maps[map].side_n;
+	board.home_key_count = 0;
 	board.caps = maps[map].caps;
 	board.gps = NULL;
 	sim_gps = SIM_GPS_NONE;
@@ -3201,6 +3327,7 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	ui_svc_setting_set(UI_SET_NOISE_REDUCTION, 1);
 	ui_svc_setting_set(UI_SET_MIC_AGC, 0);
 	ui_svc_setting_set(UI_SET_UPDOWN_HOME, 0);
+	ui_svc_setting_set(UI_SET_KNOB_HOME, 0);
 	ui_svc_setting_set(UI_SET_VFO_STEP, 0);
 	sim_step = 0;
 	for (uint8_t k = UI_SET_KEY_FIRST; k <= UI_SET_KEY_LAST; k++)
@@ -4185,6 +4312,12 @@ static bool run_token(char *t, char *err, size_t len)
 		advance(200);
 		return true;
 	}
+#if CONFIG_NEARBY
+	if (strcmp(t, "nearby") == 0 && arg != NULL) {
+		sim_nearby = (uint8_t)atoi(arg);
+		return true;
+	}
+#endif
 	if (strcmp(t, "zoneoffer") == 0 && arg != NULL) {
 		ui_event_t ev;
 		memset(&ev, 0, sizeof ev);
@@ -4212,6 +4345,7 @@ static bool run_token(char *t, char *err, size_t len)
 		aprs_sim.message = strcmp(arg, "message") == 0;
 		if (aprs_sim.message)
 			aprs_sim.message_ms = now_ms;
+		aprs_sim.many = strcmp(arg, "many") == 0;
 		aprs_sim.no_pos = strcmp(arg, "nopos") == 0;
 		aprs_sim.reordered = strcmp(arg, "reorder") == 0;
 		aprs_sim.evicted = strcmp(arg, "evict") == 0;
@@ -4343,6 +4477,14 @@ static bool run_token(char *t, char *err, size_t len)
 		board.diag_line = long_diag_line;
 		return true;
 	}
+	if (strcmp(t, "homekeys") == 0) {	// * and # as programmable home keys, named P1 and P2
+		static const uint8_t p_keys[] = { K_STAR, K_HASH };
+		static const char *const names[] = { "P1", "P2" };
+		board.home_keys = p_keys;
+		board.home_key_names = names;
+		board.home_key_count = sizeof p_keys;
+		return true;
+	}
 	if (strcmp(t, "nobattery") == 0) {
 		board.caps |= CAP_NO_BATTERY;
 		advance(1100);
@@ -4378,6 +4520,11 @@ static bool run_token(char *t, char *err, size_t len)
 	if (strcmp(t, "battery") == 0 && arg != NULL) {
 		battery = (uint8_t)atoi(arg);
 		advance(1100);
+		return true;
+	}
+	if (strcmp(t, "battmv") == 0 && arg != NULL) {	// battmv:<mV>, the voltage the radio core reads
+		view.battery_mv = (uint16_t)atoi(arg);
+		changed();
 		return true;
 	}
 	if (strcmp(t, "shot") == 0 && arg != NULL) {

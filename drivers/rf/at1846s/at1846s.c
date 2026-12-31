@@ -503,3 +503,43 @@ bool at1846s_read_flags(at1846s_t *dev, uint16_t *flags)
 {
 	return at1846s_read(dev, 0, 0x1C, flags);
 }
+
+bool at1846s_voice_tone(at1846s_t *dev, at1846s_voice_tone_t *t, uint16_t hz, uint16_t dev_field)
+{
+	bool ok = true;
+	if (hz == 0) {
+		return at1846s_voice_tone_end(dev, t);
+	}
+	if (t->hz == 0) {
+		uint16_t v;
+		t->r59 = at1846s_read(dev, 0, 0x59, &v) ? v : 0;
+		t->r79 = at1846s_read(dev, 0, 0x79, &v) ? v : 0;
+		t->r3a = at1846s_read(dev, 0, 0x3A, &v) ? v : 0;
+		t->r7a = at1846s_read(dev, 0, 0x7A, &v) ? v : 0;
+	}
+	ok = at1846s_write(dev, 0, AT1846S_REG_TONE1, (uint16_t)(hz * 10u)) && ok;
+	// Single tone mode (0x79 bits 15:14: direct, tone generator; 0x7A bit 14) sends tone1 for as long as it is on
+	ok = at1846s_write(dev, 0, 0x79, 0xC000) && ok;
+	ok = at1846s_write(dev, 0, 0x59, (uint16_t)((dev_field << 6) | (t->r59 & 0x3Fu))) && ok;	// tone deviation
+	ok = at1846s_modify(dev, 0, 0x7A, 0xBFFF, 0x4000) && ok;	// single tone enable
+	// voice_sel, 0x3A bits 14:12 = 001: TX the tone1 frequency (AT1846S programming guide, TX voice channel select).
+	// Bits 6:4 are squelch and sub-audio detect enables, not the voice source: writing the tone there left voice_sel at
+	// 000 (TX nothing), an unmodulated carrier
+	ok = at1846s_modify(dev, 0, 0x3A, 0x8FFF, 0x1000) && ok;
+	t->hz = hz;
+	return ok;
+}
+
+bool at1846s_voice_tone_end(at1846s_t *dev, at1846s_voice_tone_t *t)
+{
+	bool ok = true;
+	if (t->hz == 0) {
+		return true;
+	}
+	ok = at1846s_modify(dev, 0, 0x3A, 0x8FFF, (uint16_t)(t->r3a & 0x7000u)) && ok;	// voice source back
+	ok = at1846s_write(dev, 0, 0x7A, t->r7a) && ok;
+	ok = at1846s_write(dev, 0, 0x59, t->r59) && ok;
+	ok = at1846s_write(dev, 0, 0x79, t->r79) && ok;
+	t->hz = 0;
+	return ok;
+}

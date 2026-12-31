@@ -253,6 +253,34 @@ static void test_dcs(void)
 	CHECK((last_write(0x4E) & 0x0600) == 0x0600 && last_write(0x4B) == 0 && last_write(0x4C) == 0);
 }
 
+// The tone generator as the voice source: what each start and the end write, and the words put back
+static void test_voice_tone(void)
+{
+	at1846s_t dev;
+	at1846s_voice_tone_t t = { 0 };
+
+	at1846s_attach(&dev, &bus);
+	log_reset();
+	read_value = 0x40C3;		// voice_sel = microphone; every register reads this
+	CHECK(at1846s_voice_tone(&dev, &t, 1200, AT1846S_TONE_DEV) && t.hz == 1200);
+	CHECK(last_write(AT1846S_REG_TONE1) == 12000 && last_write(0x79) == 0xC000);
+	CHECK(last_write(0x59) == ((0x1C << 6) | 0x03));	// its low bits kept
+	CHECK((last_write(0x3A) & 0x7000) == 0x1000 && (last_write(0x3A) & 0x0FFF) == 0x00C3);
+	CHECK(last_write(0x7A) & 0x4000);
+	log_reset();
+	CHECK(at1846s_voice_tone(&dev, &t, 2200, AT1846S_TONE_DEV) && t.hz == 2200);
+	CHECK(last_write(AT1846S_REG_TONE1) == 22000 && t.r3a == 0x40C3);	// the saved words are the first start's
+	log_reset();
+	CHECK(at1846s_voice_tone_end(&dev, &t) && t.hz == 0);
+	CHECK(last_write(0x3A) == 0x40C3 && last_write(0x59) == 0x40C3 && last_write(0x79) == 0x40C3);
+	log_reset();
+	CHECK(at1846s_voice_tone_end(&dev, &t) && n_wr == 0);	// not on: nothing to undo
+	fail_reg = 0x79;
+	CHECK(!at1846s_voice_tone(&dev, &t, 1200, AT1846S_TONE_DEV) && t.hz == 1200);	// failed, and still to be ended
+	fail_reg = -1;
+	CHECK(at1846s_voice_tone_end(&dev, &t));
+}
+
 // CTCSS register values and the match thresholds over the standard range
 static void test_ctcss(void)
 {
@@ -272,6 +300,22 @@ static void test_ctcss(void)
 	CHECK(last_write(0x4D) == 25410 && last_write(0x5B) == 0x0101 && last_write(0x4A) == 0);
 	CHECK(at1846s_set_tx_tone(&dev, AT1846S_TONE_CTCSS, 670));
 	CHECK(last_write(0x4A) == 6700 && last_write(0x4D) == 0);
+}
+
+// A transmission's tone shares registers with the receive tone: setting the receive tone again after it (a board's
+// tx_off()) puts the receive tone back and leaves nothing of the transmit tone
+static void test_rx_tone_after_tx(void)
+{
+	at1846s_t dev;
+	at1846s_attach(&dev, &bus);
+	CHECK(at1846s_set_rx_tone(&dev, AT1846S_TONE_CTCSS, 885));
+	CHECK(at1846s_set_tx_tone(&dev, AT1846S_TONE_CTCSS, 1109));
+	CHECK(last_write(0x4A) == 11090 && last_write(0x4D) == 0 && (last_write(0x4E) & 0x0600) == 0x0600);
+	CHECK(at1846s_set_rx_tone(&dev, AT1846S_TONE_CTCSS, 885));
+	CHECK(last_write(0x4A) == 0 && last_write(0x4D) == 8850 && (last_write(0x4E) & 0x0600) == 0);
+	CHECK(at1846s_set_tx_tone(&dev, AT1846S_TONE_DCS, 023));
+	CHECK(at1846s_set_rx_tone(&dev, AT1846S_TONE_NONE, 0));
+	CHECK(last_write(0x4A) == 0 && last_write(0x4D) == 0 && (last_write(0x4E) & 0x0600) == 0);
 }
 
 // The whole 25 kHz table in order (5.4), page switches included, then idle at 25 kHz; and back to 12.5 kHz
@@ -351,7 +395,9 @@ int main(void)
 	test_cache();
 	test_init();
 	test_dcs();
+	test_voice_tone();
 	test_ctcss();
+	test_rx_tone_after_tx();
 	test_bw_sequence();
 	test_spurs();
 	if (failures) {

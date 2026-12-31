@@ -989,6 +989,83 @@ static bool names_fn(uint16_t number, const char *name, void *ctx)
 	return number != e->stop_at;
 }
 
+// codeplug_channel_locations: only channels whose location is set, in use and not skipped by a scan
+typedef struct { uint16_t count, number[8]; int32_t lat, lon; uint32_t hz; } located_t;
+
+static void located_fn(uint16_t number, uint32_t rx_hz, int32_t lat, int32_t lon, void *ctx)
+{
+	located_t *l = ctx;
+	if (l->count == 0) {
+		l->lat = lat;
+		l->lon = lon;
+		l->hz = rx_hz;
+	}
+	l->number[l->count++ & 7u] = number;
+}
+
+// deg x 10000 as a record keeps it
+static uint32_t put_deg(int32_t e4)
+{
+	const uint32_t v = (uint32_t)(e4 < 0 ? -e4 : e4);
+	return (e4 < 0 ? 0x800000u : 0u) | (v / 10000u) << 15 | v % 10000u;
+}
+
+static void put_location(uint16_t n, int32_t lat_e4, int32_t lon_e4)
+{
+	uint8_t *c = channel(n);
+	memset(c, 0, 56);
+	put_name(c, "Located");
+	put_freq(c + 0x10, 446000000);
+	put_freq(c + 0x14, 446000000);
+	const uint32_t lat = put_deg(lat_e4), lon = put_deg(lon_e4);
+	c[0x1A] = (uint8_t)lat;
+	c[0x1C] = (uint8_t)(lat >> 8);
+	c[0x1D] = (uint8_t)(lat >> 16);
+	c[0x1E] = (uint8_t)lon;
+	c[0x1F] = (uint8_t)(lon >> 8);
+	c[0x24] = (uint8_t)(lon >> 16);
+	c[0x26] = 0x08;
+	mark(n);
+}
+
+static located_t locate_all(void)
+{
+	located_t l = { 0 };
+	uint16_t n = 1, guard = 0;
+	while (n != 0 && guard++ < 1024) {
+		n = codeplug_channel_locations(n, located_fn, &l);
+	}
+	CHECK(n == 0);
+	return l;
+}
+
+static void test_locations(void)
+{
+	build_openfw();
+	put_location(20, 401234, -1057891);
+	put_location(21, 400000, -1050000);
+	channel(21)[0x26] = 0;			// "use location" off
+	put_location(22, 400000, -1050000);
+	channel(22)[0x33] = 0x10;		// all-channel scan skip
+	put_location(23, 400000, -1050000);
+	channel(23)[0x33] = 0x20;		// zone scan skip
+	put_location(24, 0, 0);			// never filled in
+	put_location(25, 950000, 0);		// not a latitude
+	put_location(128, -338688, 1512093);	// the end of a bank, the start of the next
+	put_location(129, 899999, 1800000);
+	codeplug_init();
+	const located_t l = locate_all();
+	CHECK(l.count == 3 && l.number[0] == 20 && l.number[1] == 128 && l.number[2] == 129);
+	CHECK(l.lat == 401234000 && l.lon == -1057891000 && l.hz == 446000000);
+	located_t none = { 0 };
+	CHECK(codeplug_channel_locations(0, located_fn, &none) == 0);
+	CHECK(codeplug_channel_locations(1025, located_fn, &none) == 0 && none.count == 0);
+	// A block that can't be read is passed over
+	fail_at = EE + 0x3790 + 56u * 19u;
+	CHECK(locate_all().count == 2);
+	fail_at = ~0u;
+}
+
 static void test_channel_names(void)
 {
 	build_openfw();
@@ -1136,6 +1213,7 @@ int main(void)
 	test_dmr_records();
 	test_contacts_each();
 	test_channel_names();
+	test_locations();
 	test_name_field_ok();
 	test_iddb();
 	test_iddb_compact();

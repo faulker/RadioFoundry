@@ -54,6 +54,15 @@ typedef enum {
 #if CONFIG_BACKLIGHT_TEST
 	SCR_BL_TEST,			// Settings > Advanced > Backlight tests
 #endif
+#if CONFIG_SCAN_LISTS
+	SCR_SCAN_LISTS, SCR_SCAN_LIST, SCR_SCAN_PICK,	// Tools > Scan (the menu); one list (arg: its slot); Add channel
+#endif
+#if CONFIG_APRS_RADAR
+	SCR_APRS_RADAR,			// Stations heard > 0 (ui_radar.c)
+#endif
+#if CONFIG_BANDSCOPE
+	SCR_BANDSCOPE,			// Tools > Bandscope (ui_bandscope.c)
+#endif
 #if CONFIG_BENCH_DIAG && CONFIG_P25 && CONFIG_UI_SETTINGS
 	SCR_P25_TEST,
 #endif
@@ -136,7 +145,7 @@ typedef struct {
 	bool (*key)(const input_event_t *ev);		// screen keys before the list's own (true: used)
 	void (*draw)(void);				// own drawing instead of the list
 	void (*enter)(void);				// on push
-#if CONFIG_BACKLIGHT_TEST || CONFIG_SATELLITE_TLE
+#if CONFIG_BACKLIGHT_TEST || CONFIG_SATELLITE_TLE || CONFIG_BANDSCOPE
 	void (*leave)(void);				// on leaving the stack (BACK, Home, replaced)
 #endif
 	const ui_filter_def_t *filter;			// SF_FILTER: the rows before filtering (NULL: not a filtered list)
@@ -183,6 +192,10 @@ void ui_focus_changed(void);
 // Open the actions for a target (SCR_ACTIONS)
 void ui_open_actions(const ui_target_t *t);
 void ui_aprs_compose(const char *call);
+#if CONFIG_APRS_RADAR
+extern char ui_aprs_station_call[];	// ui_aprs.c: the station open or picked (AX25_CALL_LEN + 4 bytes)
+#define UI_APRS_CALL_SIZE	(AX25_CALL_LEN + 4u)
+#endif
 #if CONFIG_CONTACT_EDIT
 // The contact editor on a new contact for t: its ID, type and name (a talkgroup or ID as its name when it has none)
 void ui_new_contact(const ui_target_t *t);
@@ -287,6 +300,8 @@ void ui_diag_draw(void);
 bool ui_diag_key(const input_event_t *ev);
 void ui_home_draw(void);
 bool ui_home_key(const input_event_t *ev);
+// The function Up / Down or the knob (knob true) has on Home, n steps in dir; false: not here, step the channel
+bool ui_home_step(bool knob, int8_t dir, int n);
 #if CONFIG_DMR
 bool ui_talk_step(int dir);	// Up / Down set to Talk target: the next talk target (false: nothing to step through)
 #endif

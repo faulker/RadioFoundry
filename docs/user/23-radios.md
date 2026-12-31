@@ -18,6 +18,7 @@ and what has been checked on it.
 | [TYT MD-9600](#tyt-md-9600) | Retevis RT90 | One image serves every board revision. On a V1-V3 radio, FM and DMR on both bands, DMR voice and data, text messages, roaming, scan, dual watch, APRS, the hotspot, each split duplex half and the USB network services work on air, with every power level measured on both bands. V4A/V5 boards are detected; on older boards the radio asks for the revision once. Open: V4 boards have not run on a radio, one V4A/V5 report has DMR transmit dropping out (#750), and SFR loses inbound voice frames. |
 | [Radioddity GD-88](#radioddity-gd-88) | Kydera DR-880UV | Broadcast FM receive, analog FM, DMR voice and data, P25 Phase 1+2 and NXDN voice, dual watch on the second receiver, transmit, saved settings and the host link work on the radio. Open: a wattmeter check of the power levels. |
 | [AnyTone AT-D578UV](#anytone-at-d578uv) | AnyTone AT-D578UV PRO, AnyTone AT-D578UV PLUS | FM, DMR voice, text messages and positions, P25 and NXDN voice, dual watch, GPS and the flash stub work on the GD32F303 radios. Open: air band AM on a radio with the KTMicro receiver. The AT32 radios take the d578uva beta build. |
+| [AnyTone AT-D878UVII Plus](#anytone-at-d878uvii-plus) |  | Personal bring-up build. FM and DMR work both ways on a radio. The default image is receive only and never writes the NAND, so settings are lost at power off; transmit and storage are build options. |
 | [Retevis RT10](#retevis-rt10) |  | Boots from the boot ROM with the host link, stub entry, the watchdog and the crash log. FM receive with CTCSS/DCS decode, FM transmit, DMR transmit and receive with the radio's own codec, P25 (conventional and trunked, Phase 1 and 2), NXDN, YSF and DMR Tier III trunking on stored channels, and APRS transmit work on the radio. |
 | [Baofeng DM-36](#baofeng-dm-36) | DM36UV, DM36PRO, DM36 PLUS, DM36Ultra, MD36UV, AT36D, GT36D | Boot and debug link verified over the programming cable. Two-way FM and DMR voice checks are pending on this build. |
 <!-- end generated -->
@@ -57,6 +58,7 @@ These are the defaults. **Settings > Keys** can give other jobs to every key the
 | DM-32UV | SK1, SK2, and P1, P2 on Home |
 | DB25-D PRO | P3, TONE/T.SEL, and the microphone's P4, P5, P6 and P7 |
 | DM-1801 Pro | SK1, SK2, SOS, A/B, VFO/MR |
+| AT-D878UVII Plus | PF1, PF2, PF3, and P1, P2 on Home |
 
 OK, Back, the arrows, the number keys, **\***, **#**, PTT and the volume stay as they are. Where the arrows are
 printed P1 and P2 (DM-32UV), what you set for them works on Home only: in the menus they stay left and right. The
@@ -979,6 +981,162 @@ The air band's signal scale and AM squelch aren't calibrated for the WX4818N yet
 
 An AT32 radio can still get its original firmware back: `rfoundry restore-stock FW.CDD --board d578uva`, where the
 `.CDD` is an AT32 build, or the installer's restore task on the AT-D578UV.
+## AnyTone AT-D878UVII Plus
+
+A handheld for 136-174 and 400-480 MHz with a 160 × 128 color screen, GPS and Bluetooth. **A bring-up build:** it has
+run on two radios, both with a GD32F303 processor. There is no release to download, so you build it yourself.
+
+**Know before you start:**
+
+- The default build only receives. A build with transmit on sends FM and DMR ([below](#transmit-on-the-at-d878uvii-plus)).
+- The default build never writes the radio's memory chip, so settings and channels are lost at power off. A build with
+  storage keeps them ([below](#storage-on-the-at-d878uvii-plus)).
+- The programming cable cuts off the radio's speaker. Unplug it to hear anything.
+- Never write one radio's calibration to another radio.
+
+### Before installing on the AT-D878UVII Plus
+
+1. With the original firmware running, read the codeplug with the manufacturer's CPS and keep the file.
+2. Get the manufacturer's firmware for your model from the seller or AnyTone, and keep its three files (`.CDD`, `.CDI`
+   and `.spi`) together. They are the way back. Version 4.00 is the one these radios had.
+3. Charge the battery.
+
+The radio's update mode can't read the firmware out of the radio, so the manufacturer's files are the only copy to
+restore from.
+
+### Building for the AT-D878UVII Plus
+
+You need the Arm GCC toolchain, and Python 3.8 or later with `pyserial`. From the RadioFoundry folder:
+
+```
+make BOARD=d878uv
+```
+
+The image is `build/d878uv/rfoundry_d878uv.bin`. It needs no original firmware file, DMR included.
+
+If `make` can't find the compiler, give its path. With Homebrew on an Apple silicon Mac that is
+`make BOARD=d878uv CROSS=/opt/homebrew/bin/arm-none-eabi-`. The storage build below takes it the same way.
+
+### Installing on the AT-D878UVII Plus
+
+The radio's own update mode takes the image over its USB cable. RadioFoundry never writes that part of the radio, so the
+update mode is still there after a failed install.
+
+1. Turn the radio off and connect the USB cable.
+2. Hold **PTT** and **PF3** (the key on top) and turn the radio on.
+3. Release the keys when the red LED blinks.
+4. Find the radio's port (`ls /dev/cu.usbmodem*` on macOS) and check the radio. This writes nothing:
+
+   ```
+   python3 tools/anytone_update.py --board d878uv --port PORT --probe
+   ```
+
+   It must answer `D878UV2`.
+5. Install, and leave the radio on and connected until it restarts by itself:
+
+   ```
+   python3 tools/anytone_update.py --board d878uv --port PORT build/d878uv/rfoundry_d878uv.bin
+   ```
+
+To update, do the same again. If an install stops part way, run the command again. If the radio was switched off, start
+again from step 1.
+
+**With two radios connected,** always give `--port`. RadioFoundry and OpenGD77 radios look the same over USB.
+
+### Storage on the AT-D878UVII Plus
+
+```
+make BOARD=d878uv CONFIG_NAND_STORAGE=y
+```
+
+This build keeps settings, channels and keys in blocks 1792 to 2047 of the memory chip. **It erases and writes those
+blocks.** They were blank on the radio it was tried on; yours may differ. Install the default build first and look,
+which only reads:
+
+```
+python3 tools/d878_nand_survey.py --port PORT -o survey.json
+```
+
+Go on only if every block from 1792 to 2047 is `blank`, `fmark` or `marker`. Any `data` there belongs to the original
+firmware.
+
+### Transmit on the AT-D878UVII Plus
+
+```
+make BOARD=d878uv CONFIG_NAND_STORAGE=y D878UV_TX=1
+```
+
+This build transmits on every channel that isn't marked RX only, at the power levels in the radio's own factory
+calibration. If the calibration can't be read, it doesn't transmit. Install it like the other builds, then:
+
+1. Start at Low power, into a dummy load if you have one.
+2. Check the frequency against a receiver you trust, and correct it with **Settings > Advanced > Freq trim**. One of the
+   two radios was 3.5 ppm high, which is 1.5 kHz at 433 MHz.
+3. Unplug the USB cable to talk, because it cuts off the microphone as well as the speaker.
+4. If others hear you too quiet or too loud, change **Settings > Talk & listen > Mic gain**.
+
+**Don't use Turbo with the USB cable connected.** The cable picks up the transmission, and the USB connection dropped
+once.
+
+### Programming the AT-D878UVII Plus
+
+With RadioFoundry running, read the codeplug and keep a copy before each write:
+
+```
+python3 tools/cps_client.py --port PORT --board d878uv read backup.bin
+python3 tools/cps_client.py --port PORT --board d878uv write new.bin
+python3 tools/cps_client.py --port PORT --board d878uv verify new.bin
+```
+
+The radio restarts after a write. The original firmware's codeplug has another format and can't be written this way.
+
+**Encryption keys go in and never come out.** A read shows them blank, so keep your own copy. Writing a codeplug you
+read from the same radio keeps its keys ([write-only keys](../spec/settings-store.md)). Tried on a radio with an AES-256
+key.
+
+### AT-D878UVII Plus keys
+
+| Key | Press | Hold |
+|---|---|---|
+| **MENU** | **OK** | quick settings; in an editor, save |
+| **EXIT** | **Back** | Home |
+| **\*** | quick settings | lock or unlock the keys |
+| **#** | actions | talk target (DMR) |
+| **P1** | quick settings | next zone |
+| **P2** | actions | talk target (DMR) |
+| **PF1** | **Monitor**, while held | |
+| **PF2** (below **PTT**) | **A/B** | dual watch on or off |
+| **PF3** (on top) | between the channel and the VFO | copy the channel to the VFO |
+
+**Settings > Keys** changes the press and the hold of **PF1** to **PF3**, **P1** and **P2**. So do the CPS's programmable
+keys, which are the same setting. What you set for **P1** and **P2** works on Home; in the menus they stay as above. They
+can't take Monitor, Tone burst or Emergency.
+
+### Back to the original firmware on the AT-D878UVII Plus
+
+Put the radio in update mode as above, with the manufacturer's three files in one folder:
+
+```
+python3 tools/anytone_update.py --board d878uv --port PORT --restore FIRMWARE.CDD
+```
+
+Then write your codeplug back with the manufacturer's CPS. This has put version 4.00 back on one of the two radios.
+
+### What the AT-D878UVII Plus lacks today
+
+- Measured transmit power. All four levels transmit, but no wattmeter has been used, and Turbo wasn't clearly stronger
+  than High. DCS on transmit and a VHF repeater are untried; a UHF repeater with CTCSS answered.
+- A checked battery scale. The percentage and voltage come from an assumed scale that fits two readings, not from a
+  voltmeter. A low battery warns but never stops a transmission.
+- Bluetooth, FM broadcast, P25, NXDN, YSF and the hotspot aren't written. Satellite tracking doesn't fit the memory.
+- An encrypted DMR call joined after its start stays silent until the next call. No encrypted call has been tried on
+  the air yet.
+- APRS receive has decoded a radio beside it. Weak and distant stations are untried.
+- APRS transmit on FM is in the build with transmit on. A receiver beside the radio decoded a packet; a digipeater
+  repeating one is untried.
+
+What has been tried, and how, is in the [bring-up record](../testing/d878uv-bringup.md).
+
 ## Retevis RT10
 
 A handheld for 902-928 MHz with a 16-position channel knob, two side keys and no display. FM receive with CTCSS
@@ -1180,7 +1338,7 @@ models it covers.
 <!-- generated: tools/boards.py docs planned; edit the Port cells of docs/spec/radios.md -->
 | Radio | Status |
 |---|---|
-| AnyTone AT-D878UV, AT-D878UV Plus, AT-D878UVII Plus, AT-D868UV v2b (96 KB RAM) | In progress ([#391](https://github.com/radiofoundry/radiofoundry/pull/391)). FM, DMR, GPS, APRS, display, keys, settings, codeplug, USB programming and beeps work on the AT-D878UV; AT-D868UV v2b is untested. Open: Bluetooth. |
+| AnyTone AT-D878UV, AT-D878UV Plus, AT-D868UV v2b (96 KB RAM) | In progress ([#391](https://github.com/radiofoundry/radiofoundry/pull/391)). FM, DMR, GPS, APRS, display, keys, settings, codeplug, USB programming and beeps work on the AT-D878UV; AT-D868UV v2b is untested. Open: Bluetooth. |
 | Radioddity GD-77 / GD-77S, TYT MD-760, Baofeng DM-1801 (2018-2021) / DM-860, RD-5R | In progress ([#181](https://github.com/radiofoundry/radiofoundry/pull/181)). 128x64 UI, keys, power, FM receive and DMR data work. Open: transmit, codec and update path on a radio (the DM-1801 v2 / DR-1801UV and the DM-1801 Pro are different hardware). |
 | AnyTone AT-D890UV, BTECH DA-7X2 / DA-7X2 PRO, BridgeCom Maverick / Maverick Pro | In progress ([#2009](https://github.com/radiofoundry/radiofoundry/pull/2009)). Partly tested on a radio. DA-7X2 (#639) and Maverick (#871) are the same radio. |
 | AnyTone AT-D168UV / AT-D168UV PRO, Radioddity GD-168 / GD-168 PRO | In progress ([#2129](https://github.com/radiofoundry/radiofoundry/pull/2129)). Partly tested on a radio. GD-168 (#743) is the same radio. |

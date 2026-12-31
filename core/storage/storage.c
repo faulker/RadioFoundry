@@ -473,9 +473,13 @@ bool storage_debug_read_allowed(uint32_t addr, uint32_t len)
 	if (m == NULL || len == 0 || addr + len < addr) {
 		return false;
 	}
-	return inside(addr, len, m->settings_addr, m->settings_size) ||
-	       inside(addr, len, m->journal_addr, 2u * STORAGE_SECTOR) ||
-	       inside(addr, len, m->calibration_addr, m->calibration_size);
+#if !CONFIG_KEYS_WRITE_ONLY	// the basic privacy keys, and a copy of the sector written last
+	if (inside(addr, len, m->settings_addr, m->settings_size) ||
+	    inside(addr, len, m->journal_addr, 2u * STORAGE_SECTOR)) {
+		return true;
+	}
+#endif
+	return inside(addr, len, m->calibration_addr, m->calibration_size);
 }
 
 // A write refused because the region is foreign (counted), or because there is no flash

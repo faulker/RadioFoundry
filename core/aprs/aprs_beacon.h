@@ -19,7 +19,7 @@
 
 typedef enum {
 	APRS_WHY_NONE, APRS_WHY_INTERVAL, APRS_WHY_SMART, APRS_WHY_TURN, APRS_WHY_DISTANCE, APRS_WHY_PTT,
-	APRS_WHY_MANUAL, APRS_WHY_BOOT, APRS_WHY_COUNT,
+	APRS_WHY_MANUAL, APRS_WHY_BOOT, APRS_WHY_CHANNEL, APRS_WHY_COUNT,
 } aprs_why_t;
 
 typedef struct {
@@ -53,6 +53,7 @@ typedef struct {
 	uint16_t last_course;	// course at the last beacon (turns), 0xFFFF unknown
 	bool manual;		// a key press waiting
 	bool ptt_end;		// our transmission ended ...
+	bool channel_end;	// ... on a channel that sends our position after each one
 	uint32_t ptt_end_ms;	// ... at
 	bool boot_pending;	// waiting for the first valid position
 	uint32_t manual_ms;	// last manual press honored
@@ -64,6 +65,10 @@ void aprs_beacon_manual(aprs_beacon_t *b, uint32_t now_ms);
 // Our transmission ended: a beacon follows if after_ptt is set and the last one is at least ptt_gap_s old (else the
 // event is dropped, not kept for later)
 void aprs_beacon_ptt_end(aprs_beacon_t *b, const aprs_beacon_cfg_t *cfg, uint32_t now_ms);
+// The same on a channel with its APRS setting on (channel_t.aprs): a beacon follows whether automatic beacons are on or
+// not, unless the last one is less than the hard minimum old or no position comes within APRS_CHANNEL_WAIT_MS
+#define APRS_CHANNEL_WAIT_MS	30000u
+void aprs_beacon_channel_end(aprs_beacon_t *b, const aprs_beacon_cfg_t *cfg, uint32_t now_ms);
 // Due now? The reason (APRS_WHY_NONE: not yet). Call every tick or so; it doesn't change state
 uint8_t aprs_beacon_due(const aprs_beacon_t *b, const aprs_beacon_cfg_t *cfg, const aprs_beacon_pos_t *pos,
 			uint32_t now_ms);

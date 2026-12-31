@@ -48,6 +48,8 @@ typedef struct {
 	bool no_eco;		// no receiver battery saving on this channel
 	bool roam;		// a roaming site (the open-firmware Roaming flag; docs/spec/dmr-roaming.md 5.2), read only
 	bool tone_burst;	// FM: the 1750 Hz access burst at each PTT key-up (repeaters that need it)
+	uint8_t aprs;		// APRS configuration (1..8, 0 = none): with one, our position goes out on the APRS frequency
+				// after each PTT transmission here (docs/spec/aprs.md 7)
 	// SFR (docs/spec/sfr.md 4): flag 1 bit 1 and the two SFR bytes as stored, for sfrChannelDecode(); read only
 	// (the encoder keeps them as read), all 0 when the channel has none
 	uint8_t sfr_flag1;
@@ -60,6 +62,7 @@ typedef struct {
 	uint8_t system;
 #if CONFIG_DMR_AES
 	uint16_t aes_ref;  // 1 + the eight-bit PI key ID, zero for a missing or malformed reference
+	uint8_t aes_alg;   // the key's algorithm ID (DMR_AES_ALG_*, dmr/dmrAes.h), 0 with no reference
 #endif
 } channel_t;
 
@@ -114,7 +117,31 @@ uint32_t codeplug_channel_errors(void);
 
 // Zones 0..count-1. With no zones stored there is one zone "All channels" holding every used channel
 uint16_t codeplug_zone_count(void);
+#if CONFIG_NEARBY
+// The channels with a location of their own ("use location" set, open-firmware-cps.md 7.3.3) that no scan leaves out: fn
+// for each in one block of records from channel first on, positions in 1e-7 degree. Returns the channel the next block
+// starts at, 0 after the last. fn runs under the storage lock and must not read the codeplug
+typedef void (*codeplug_location_fn)(uint16_t number, uint32_t rx_hz, int32_t lat, int32_t lon, void *ctx);
+uint16_t codeplug_channel_locations(uint16_t first, codeplug_location_fn fn, void *ctx);
+#endif
 bool codeplug_zone(uint16_t index, zone_t *out);
+#if CONFIG_SCAN_LISTS
+// --- Scan lists (open-firmware-cps.md 7.3.9), by slot 0..CODEPLUG_SCAN_LISTS-1. A change here doesn't bump
+// codeplug_serial: no channel or zone changed, and the radio core would leave the list it is on ---
+#define CODEPLUG_SCAN_LISTS		64
+#define CODEPLUG_SCAN_LIST_MAX		32	// channels in one
+// The slots in use, a bit each. False when they can't be read, or none is stored (used all 0 then)
+bool codeplug_scan_lists(uint8_t used[CODEPLUG_SCAN_LISTS / 8]);
+// The list as a zone: its name, and its channels that still exist
+bool codeplug_scan_list(uint8_t slot, zone_t *out);
+typedef enum { CODEPLUG_LIST_FAILED, CODEPLUG_LIST_ADDED, CODEPLUG_LIST_REMOVED, CODEPLUG_LIST_FULL,
+	       CODEPLUG_LIST_RENAMED } codeplug_list_t;
+// Channel into the list, or out of it when it is in. A free slot becomes a new list, "List <slot + 1>"
+codeplug_list_t codeplug_scan_list_toggle(uint8_t slot, uint16_t channel);
+// A name of 1..CODEPLUG_SCAN_LIST_NAME characters. A free slot becomes a new list, without channels
+#define CODEPLUG_SCAN_LIST_NAME		15
+codeplug_list_t codeplug_scan_list_rename(uint8_t slot, const char *name);
+#endif
 // The name alone, false as codeplug_channel / codeplug_zone: a search by name reads 16 bytes a record, not all of it
 bool codeplug_channel_name(uint16_t number, char out[CODEPLUG_NAME_LEN + 1]);
 bool codeplug_zone_name(uint16_t index, char out[CODEPLUG_NAME_LEN + 1]);

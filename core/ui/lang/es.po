@@ -412,17 +412,17 @@ msgctxt "WHY_SCAN_NOT_IN_BUILD"
 msgid "Scan: not in this build"
 msgstr "Escaneo: no disponible"
 
-#: core/ui/ui_app.c
+#: core/ui/ui_app.c core/ui/ui_menus.c
 msgctxt "SCAN_TOAST_STOPPED"
 msgid "Scan stopped"
 msgstr "Escaneo detenido"
 
-#: core/ui/ui_app.c
+#: core/ui/ui_app.c core/ui/ui_menus.c
 msgctxt "SCAN_TOAST_SCANNING_BAND"
 msgid "Scanning the band"
 msgstr "Escaneando la banda"
 
-#: core/ui/ui_app.c
+#: core/ui/ui_app.c core/ui/ui_menus.c
 msgctxt "SCAN_TOAST_SCANNING_ZONE"
 msgid "Scanning this zone"
 msgstr "Escaneando esta zona"
@@ -446,6 +446,11 @@ msgstr "Nada que ignorar aún"
 msgctxt "TALK_TOAST_DEFAULT"
 msgid "Default: "
 msgstr "Predet.: "
+
+#: core/ui/ui_app.c
+msgctxt "HOME_TOAST_SQUELCH"
+msgid "Squelch "
+msgstr "Squelch "
 
 #: core/ui/ui_app.c
 msgctxt "DIAL_TOAST_SPEED_DIAL"
@@ -1057,12 +1062,17 @@ msgctxt "APRS_TITLE_HEARD"
 msgid "Heard"
 msgstr "Oídas"
 
+#: core/ui/ui_aprs.c
+msgctxt "APRS_HINT_HEARD"
+msgid "OK open  0 radar"
+msgstr "OK abrir  0 radar"
+
 #: core/ui/ui_aprs.c core/ui/ui_menus.c core/ui/ui_screens.c
 msgctxt "HINT_BACK"
 msgid "Back"
 msgstr "Atrás"
 
-#: core/ui/ui_aprs.c
+#: core/ui/ui_aprs.c core/ui/ui_radar.c
 msgctxt "APRS_EMPTY_NOTHING_HEARD"
 msgid "Nothing heard yet"
 msgstr "Aún nada oído"
@@ -1121,6 +1131,46 @@ msgstr "Paquetes"
 msgctxt "HINT_OK_CHOOSE_BACK"
 msgid "OK choose  Back"
 msgstr "OK elegir  Atrás"
+
+#: core/ui/ui_bandscope.c
+msgctxt "BANDSCOPE_BAD_RANGE"
+msgid "The stop must be above the start"
+msgstr "El fin debe ser mayor que el inicio"
+
+#: core/ui/ui_bandscope.c core/ui/ui_menus.c
+msgctxt "TITLE_BANDSCOPE"
+msgid "Bandscope"
+msgstr "Analizador"
+
+#: core/ui/ui_bandscope.c
+msgctxt "BANDSCOPE_STOP"
+msgid "Stop "
+msgstr "Fin "
+
+#: core/ui/ui_bandscope.c
+msgctxt "BANDSCOPE_START"
+msgid "Start "
+msgstr "Inicio "
+
+#: core/ui/ui_bandscope.c
+msgctxt "BANDSCOPE_STOPPED"
+msgid "Stopped"
+msgstr "Detenido"
+
+#: core/ui/ui_bandscope.c
+msgctxt "BANDSCOPE_LISTENING"
+msgid "Listening"
+msgstr "Escuchando"
+
+#: core/ui/ui_bandscope.c
+msgctxt "BANDSCOPE_HINT_RANGE"
+msgid "Six digits each: 446000"
+msgstr "Seis cifras cada una: 446000"
+
+#: core/ui/ui_bandscope.c
+msgctxt "BANDSCOPE_HINT"
+msgid "2 8 zoom  0 hear  # range"
+msgstr "2 8 zoom  0 oír  # rango"
 
 #: core/ui/ui_bt.c
 msgctxt "BT_KIND_DEVICE"
@@ -2718,6 +2768,11 @@ msgid "Battery saver"
 msgstr "Ahorro batería"
 
 #: core/ui/ui_menus.c
+msgctxt "CHAN_LABEL_APRS_AFTER_PTT"
+msgid "APRS after PTT"
+msgstr "APRS tras PTT"
+
+#: core/ui/ui_menus.c
 msgctxt "CHAN_ROW_TUNE_TO"
 msgid "Tune to this ch"
 msgstr "Ir a este canal"
@@ -3978,6 +4033,11 @@ msgid "Rooms"
 msgstr "Salas"
 
 #: core/ui/ui_menus.c
+msgctxt "TOOLS_ROW_NEARBY"
+msgid "Nearby scan"
+msgstr "Escaneo cercano"
+
+#: core/ui/ui_menus.c
 msgctxt "WORD_DUAL_WATCH"
 msgid "Dual watch"
 msgstr "Doble escucha"
@@ -3991,6 +4051,21 @@ msgstr "Red"
 msgctxt "TOOLS_VALUE_USB_SERIAL"
 msgid "Serial"
 msgstr "Serie"
+
+#: core/ui/ui_menus.c
+msgctxt "NEARBY_WHY_NO_POSITION"
+msgid "No position yet: see Tools > Position"
+msgstr "Sin posición aún: vea Posición"
+
+#: core/ui/ui_menus.c
+msgctxt "NEARBY_WHY_NO_CHANNELS"
+msgid "No channel has a location"
+msgstr "Ningún canal tiene ubicación"
+
+#: core/ui/ui_menus.c
+msgctxt "NEARBY_TOAST_SCANNING"
+msgid "Scanning the nearest channels"
+msgstr "Escaneando los canales cercanos"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_VALUE_BACKLIGHT_10S_DIM"
@@ -4186,6 +4261,11 @@ msgstr "Emergencia"
 msgctxt "SET_VALUE_UPDOWN_CHANNEL"
 msgid "Channel"
 msgstr "Canal"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_UPDOWN_SQUELCH"
+msgid "Squelch"
+msgstr "Squelch"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_VALUE_MSGFMT_AUTOMATIC"
@@ -4593,6 +4673,11 @@ msgid "Low battery warning"
 msgstr "Aviso batería baja"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_ROW_BATTERY"
+msgid "Battery"
+msgstr "Batería"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_LABEL_KEY_N"
 msgid "Key "
 msgstr "Tecla "
@@ -4616,6 +4701,11 @@ msgstr "Repetir tecla"
 msgctxt "SET_LABEL_UP_DOWN_ON_HOME"
 msgid "Up/Down on Home"
 msgstr "Arr/Ab en Inicio"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_KNOB_ON_HOME"
+msgid "Knob on Home"
+msgstr "Mando en Inicio"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_ROW_DMR_ID_AND_NAME"
@@ -4781,6 +4871,16 @@ msgstr " paso"
 msgctxt "SIG_UNIT_STEPS"
 msgid " steps"
 msgstr " pasos"
+
+#: core/ui/ui_menus.c
+msgctxt "KEYFN_VALUE_QUICK_SETTINGS"
+msgid "Quick settings"
+msgstr "Ajustes rápidos"
+
+#: core/ui/ui_menus.c
+msgctxt "KEYFN_VALUE_ACTIONS"
+msgid "Actions"
+msgstr "Acciones"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_WHY_NO_BLUETOOTH_MODULE"
@@ -4953,6 +5053,101 @@ msgid "{PTT once  OK use  Hold OK set|OK use  Hold OK set}"
 msgstr "{PTT una vez  OK usar  Mant OK fijar|OK usar  Mant OK fijar}"
 
 #: core/ui/ui_menus.c
+msgctxt "SCAN_ROW_STOP"
+msgid "Stop scan"
+msgstr "Parar escaneo"
+
+#: core/ui/ui_menus.c
+msgctxt "SCAN_ROW_BAND"
+msgid "This band"
+msgstr "Esta banda"
+
+#: core/ui/ui_menus.c
+msgctxt "SCAN_ROW_ZONE"
+msgid "This zone"
+msgstr "Esta zona"
+
+#: core/ui/ui_menus.c
+msgctxt "SCAN_ROW_NEARBY"
+msgid "Nearby"
+msgstr "Cercanos"
+
+#: core/ui/ui_menus.c
+msgctxt "SCANLIST_ROW_NEW"
+msgid "New list"
+msgstr "Lista nueva"
+
+#: core/ui/ui_menus.c
+msgctxt "SCANLIST_WHY_NONE_FREE"
+msgid "No room for another list"
+msgstr "No caben más listas"
+
+#: core/ui/ui_menus.c
+msgctxt "SCANLIST_WHY_TWO"
+msgid "A scan needs 2 channels"
+msgstr "El escaneo necesita 2 canales"
+
+#: core/ui/ui_menus.c
+msgctxt "SCANLIST_TOAST_SCANNING"
+msgid "Scanning the list"
+msgstr "Escaneando la lista"
+
+#: core/ui/ui_menus.c
+msgctxt "SCAN_HINT_STOP"
+msgid "OK stop  Back"
+msgstr "OK parar  Atrás"
+
+#: core/ui/ui_menus.c
+msgctxt "SCANLIST_HINT"
+msgid "OK scan  # edit"
+msgstr "OK escanear  # editar"
+
+#: core/ui/ui_menus.c
+msgctxt "SCANLIST_HINT_NEW"
+msgid "OK new list  Back"
+msgstr "OK lista nueva"
+
+#: core/ui/ui_menus.c
+msgctxt "SCAN_HINT_START"
+msgid "OK scan  Back"
+msgstr "OK escanear  Atrás"
+
+#: core/ui/ui_menus.c
+msgctxt "SCANLIST_HINT_ADD"
+msgid "OK add  Back"
+msgstr "OK añadir  Atrás"
+
+#: core/ui/ui_menus.c
+msgctxt "SCANLIST_HINT_RENAME"
+msgid "OK rename  Back"
+msgstr "OK renombrar  Atrás"
+
+#: core/ui/ui_menus.c
+msgctxt "SCANLIST_HINT_REMOVE"
+msgid "OK remove  Back"
+msgstr "OK quitar  Atrás"
+
+#: core/ui/ui_menus.c
+msgctxt "SCANLIST_WHY_FULL"
+msgid "The list is full"
+msgstr "La lista está llena"
+
+#: core/ui/ui_menus.c
+msgctxt "SCANLIST_WHY_NOT_SAVED"
+msgid "Couldn't save the list"
+msgstr "No se pudo guardar la lista"
+
+#: core/ui/ui_menus.c
+msgctxt "SCANLIST_TOAST_ADDED"
+msgid "Added to "
+msgstr "Añadido a "
+
+#: core/ui/ui_menus.c
+msgctxt "SCANLIST_TOAST_REMOVED"
+msgid "Removed from "
+msgstr "Quitado de "
+
+#: core/ui/ui_menus.c
 msgctxt "SCAN_ROW_SKIP_FOR_NOW"
 msgid "Skip channel for now"
 msgstr "Saltar canal por ahora"
@@ -5041,6 +5236,26 @@ msgstr "De -500 a 9999 m"
 msgctxt "POS_TOAST_RANGE"
 msgid "Up to 90 N/S, 180 E/W"
 msgstr "Hasta 90 N/S, 180 E/W"
+
+#: core/ui/ui_radar.c
+msgctxt "APRS_TITLE_RADAR"
+msgid "Radar"
+msgstr "Radar"
+
+#: core/ui/ui_radar.c
+msgctxt "APRS_RADAR_NO_POSITION"
+msgid "No position yet"
+msgstr "Sin posición aún"
+
+#: core/ui/ui_radar.c
+msgctxt "APRS_RADAR_NONE_PLACED"
+msgid "None has a position"
+msgstr "Ninguna con posición"
+
+#: core/ui/ui_radar.c
+msgctxt "APRS_HINT_RADAR"
+msgid "OK open  2 8 zoom  0 list"
+msgstr "2 8 zoom  0 lista"
 
 #: core/ui/ui_rooms.c
 msgctxt "WX_TOAST_YSF_ONLY"

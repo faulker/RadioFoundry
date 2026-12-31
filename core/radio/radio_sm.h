@@ -217,6 +217,9 @@ typedef enum {
 	RREQ_SPLIT,		// arg: RADIO_SPLIT_*
 	RREQ_YSF_SET,		// radio_task.c: the same for YSF (radio_ysf_set_settings)
 	RREQ_YSF_WX,		// radio_task.c: a room command was armed (radio_ysf_wx_arm): send it as a short transmission
+#if CONFIG_BANDSCOPE
+	RREQ_BANDSCOPE,		// arg: the middle in Hz, 0 = off; arg2: a bar's width in Hz
+#endif
 #if CONFIG_RADIO_DETOUR
 	RREQ_DETOUR,		// a detour: arg RADIO_DETOUR_MARK (arg2: backstop ms) or _RETURN
 #endif
@@ -333,6 +336,9 @@ typedef struct {
 	uint8_t vfo_idx;		// which VFO the four above are: 0 or 1 (view.vfo_index)
 #if CONFIG_DUAL_WATCH
 	radio_vfo_t vfo_other;		// the other VFO, swapped in by vfo_use
+#endif
+#if CONFIG_NEARBY
+	uint8_t nearby_serial;		// view.list RADIO_LIST_NEARBY: the list sm->zone holds (radio/nearby.h)
 #endif
 	bool have_channels;		// some zone holds a readable channel
 
@@ -659,6 +665,7 @@ typedef struct {
 #endif
 #if CONFIG_APRS
 	bool aprs_was_tx;		// our own transmission (not APRS) at the last poll: the "after PTT" trigger
+	bool aprs_ch_tx;		// ... on a channel whose APRS setting is on (channel_t.aprs)
 #endif
 #if CONFIG_APRS_AFSK
 	// APRS transmissions on FM (core/aprs, docs/spec/aprs.md 6): the radio leaves the channel for the APRS frequency

@@ -261,7 +261,8 @@ class Cps:
             try:
                 self._write_sector_once(img, sector, start, end, block)
                 a, b = max(sector * SECTOR, start), min((sector + 1) * SECTOR, end)
-                if same_but_vfo(self.read(1, a + self.offset, b - a), img[a:b], a):
+                got = self.read(1, a + self.offset, b - a)
+                if same_but_vfo(got, img[a:b], a) or got == hide_keys(img[a:b], a):
                     return
                 err = CpsError(f"sector {sector:#x}: read back differs")
             except CpsError as e:
@@ -334,6 +335,29 @@ def area_state(b):
             return "bad"
         at += 4 + int.from_bytes(b[hdr + at + 2:hdr + at + 4], "little")
     return "valid"
+
+
+SYSTEM_SECRETS, TRAFFIC_KEYS = range(0x0300, 0x0400), range(0x1900, 0x1D00)     # codeplug-settings.md 3
+TRAFFIC_HDR = 5
+
+
+def hide_keys(b, at):
+    """The settings area's sector as a radio with write-only keys gives it (settings-store.md 3.2): the octets of its
+    keys 0xFF and its CRC to match. Bytes of another address, or no valid area: as they are"""
+    if at != SETTINGS_AREA[0] or len(b) != SECTOR or area_state(b) != "valid":
+        return bytes(b)
+    b = bytearray(b)
+    hdr, n = b[5], int.from_bytes(b[6:8], "little")
+    p = hdr
+    while p < hdr + n:
+        key, size = int.from_bytes(b[p:p + 2], "little"), int.from_bytes(b[p + 2:p + 4], "little")
+        skip = 0 if key in SYSTEM_SECRETS else TRAFFIC_HDR if key in TRAFFIC_KEYS else size
+        if skip < size:
+            b[p + 4 + skip:p + 4 + size] = b"\xff" * (size - skip)
+        p += 4 + size
+    b[hdr + n:] = b"\xff" * (SECTOR - hdr - n)
+    b[8:12] = zlib.crc32(b[hdr:hdr + n]).to_bytes(4, "little")
+    return bytes(b)
 
 
 VFO_A = (0x7590, 0x7590 + 56)   # the VFO A record: a read shows the live VFO there (cps-protocol.md 2.2)
@@ -693,7 +717,9 @@ def main(argv=None):
             img = load_image(a.image)
             back = cps.read_image(regions, block=a.block, progress=progress)
             lo, hi = SETTINGS_AREA
-            d = compare(img, back, regions, skip=[SETTINGS_AREA] if area_kept(img[lo:hi], back[lo:hi]) else ())
+            hidden = bytes(back[lo:hi]) == hide_keys(img[lo:hi], lo)     # the radio's keys are write-only
+            d = compare(img, back, regions,
+                        skip=[SETTINGS_AREA] if hidden or area_kept(img[lo:hi], back[lo:hi]) else ())
             for addr, x, y in d[:20]:
                 print(f"{addr:#08x}: file {x:#04x} radio {y:#04x}")
             print("match" if not d else f"{len(d)} bytes differ")

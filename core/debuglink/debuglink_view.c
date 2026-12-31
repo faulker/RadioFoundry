@@ -212,7 +212,7 @@ static void channel_section(const radio_view_t *v, dl_text_t *t)
 	dl_text(t, "ch.color_code=%u\nch.timeslot=%u\n", c->color_code, c->timeslot);
 	dl_text(t, "ch.contact=%u\nch.listen_list=%u\n", c->contact, c->listen_list);
 	dl_text(t, "ch.dmr_id=%u\nch.dmo=%u\n", (unsigned)c->dmr_id, c->dmo);
-	dl_text(t, "ch.tone_burst=%u\n", c->tone_burst);
+	dl_text(t, "ch.tone_burst=%u\nch.aprs=%u\n", c->tone_burst, c->aprs);
 	dl_text(t, "ch.no_beep=%u\n", c->no_beep);	// the channel turns off the talk permit and call end tones
 	// The SFR bytes A and B as stored (sfr.h; 0,0 = none); dmr.sfr_role is the role in force
 	dl_text(t, "ch.sfr=%u,%u\n", c->sfr_flag1 ? c->sfr_a : 0u, c->sfr_flag1 ? c->sfr_b : 0u);
@@ -539,6 +539,7 @@ static void storage_section(dl_text_t *t)
 	unsigned auto_lock_s = sv->auto_lock_s, long_press_ms = sv->long_press_ms, repeat_ms = sv->repeat_ms;
 	unsigned mic_gain = sv->mic_gain, theme = settings_theme(sv), ui_flags = sv->ui_flags;
 	int ref_trim = sv->ref_trim_ppb;
+	unsigned knob_home = settings_knob_home(sv);
 	unsigned updown_home = settings_updown_home(sv), low_batt_pct = sv->low_batt_pct, auto_off_min = sv->auto_off_min;
 	unsigned privacy_type = sv->privacy_type[0], privacy_active = sv->privacy_active;
 	// bit 0 noise reduction off, bit 1 AGC on (settings_t.accent bits 6-7)
@@ -551,6 +552,7 @@ static void storage_section(dl_text_t *t)
 		auto_lock_s, long_press_ms, repeat_ms, mic_gain);
 	dl_text(t, "settings.theme=%u\nsettings.ui_flags=%u\nsettings.updown_home=%u\nsettings.low_batt_pct=%u\n",
 		theme, ui_flags, updown_home, low_batt_pct);
+	dl_text(t, "settings.knob_home=%u\n", knob_home);
 	dl_text(t, "settings.auto_off_min=%u\nsettings.privacy_type=%u\nsettings.privacy_active=%u\n", auto_off_min,
 		privacy_type, privacy_active);
 	// the stored language, or for an empty one (never picked) the build's default

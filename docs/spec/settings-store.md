@@ -76,7 +76,7 @@ so with two pages a sector is erased once every 64 saves.
 ### 2.1 Pages
 
 `settings_t` is longer than one slot's payload, so it is stored as pages: page k holds bytes `236 * k` on.
-`SETTINGS_PAGES` is the number its size needs (2 now, 412 bytes); the page field allows 16 (3776 bytes). Each page is
+`SETTINGS_PAGES` is the number its size needs (2 now, 416 bytes); the page field allows 16 (3776 bytes). Each page is
 a record with its own length, so `settings_t` grows by appending fields, and a short page fills the fields it has.
 
 | Rule | Why |
@@ -182,6 +182,7 @@ callsign. The own DMR ID is always the codeplug's.
 | signaling tones | Page 1, offsets 400-405: `sig_dmr[3]` and `sig_fm[3]`, where the start, end and idle tone sound in DMR and in FM (0 default, 1 off, 2 speaker, 3 on air, 4 speaker + air). Offset 399 is `aprs_cp_freq` ([aprs.md](aprs.md) 11). Older records read these as 0, the radio's own tone. The chains of steps are not here: each event's is its codeplug record (`CODEPLUG_KEY_SIG_BEGIN` + event, [codeplug-settings.md](codeplug-settings.md) 3.3), read at start and on every change, so `settings_t` copies on task stacks stay small. `radio_settings_t.sig_dmr`, `sig_fm`, `sig_hz`, `sig_ms` ([radio-features.md](radio-features.md) 4.3) |
 | Bluetooth | Page 1, offset 406, `bt_off` (was `reserved11[0]`): Settings > Connections > Bluetooth off (`bt_apply`, [bluetooth.md](bluetooth.md) 7). 0 = on, as an older record reads. Offset 407, `bt_flags` (was `reserved11`): the headset microphone and speaker levels, each stored as (level + 3) % 5 in 3 bits (bits 0-2, 3-5) so 0 reads the default level 2; bit 6 a PTT button press toggles; bit 7 the radio's speaker plays too |
 | DMR AES MI reservation | Page 1, offsets 408-411, appended after `reserved11` (a record from before reads 0): `aes_mi_res`, u32, the end of the MI positions reserved for our AES overs ([dmr-voice.md](dmr-voice.md) 5.1.1). 0 = no position yet: the first AES channel with a key seeds one. Written between overs at first use after power-up and renewed as the reservation runs low. A restore while the radio runs can overwrite it; the radio writes back the in-memory end between overs. A restart before that save or a factory reset can still cause keystream reuse |
+| Home's keys and knob | Page 1, offset 412, `home_nav` (a record from before reads 0): what the channel knob (bits 0-3) and Up / Down (bits 4-7) do on Home, `ui_home_nav_t` (0 channel, 1 zone, 2 talk target, 3 squelch, 4 power level, 5 nothing). Up / Down's 0-2 stay in `updown_home`, with bits 4-7 at 0; for 3 and up `updown_home` holds 0, so older firmware steps the channel. Read and write through `settings_updown_home`, `settings_knob_home` and their setters. Offsets 413-415 are reserved (0) |
 | crash report | packed into spare bits, so an older record reads as off with no target: the mode (0 off, 1 ask, 2 send at once) in `accent` bits 4-5; the target's codeplug contact number (0 none, else 1..1024, 11 bits) bits 0-5 in `theme` bits 2-7 and bits 6-10 in `updown_home` bits 2-6. `theme` and `updown_home` keep their value in bits 0-1; read and write them through `settings_theme` / `settings_updown_home` and `settings_crash_*` (`settings.h`). Firmware from before reads a `theme` or `updown_home` with these bits as out of range: the dark theme and Up/Down = channel ([crash-log.md](crash-log.md) 5.2) |
 
 All of these are still layout 1: they were appended before any firmware with the settings store shipped. Page 0
@@ -223,6 +224,27 @@ themselves stay in the settings and never go into a codeplug file, so a codeplug
 CPS shim's area 1 reads, can see them. The settings area is outside what the open-firmware CPS reads by region, but area 1
 reads any address. Options: refuse area 1 reads of the settings area, or obfuscate with a key from the MCU's UID.
 Neither stops a determined reader, and basic privacy is weak anyway.
+
+### 3.2 Write-only keys (`CONFIG_KEYS_WRITE_ONLY`)
+
+Off by default. With it a tool on the host port can write a key but never read one (`core/codeplug/key_guard.c`):
+
+| What a host reads | What it gets |
+|---|---|
+| Traffic keys and system secrets in the codeplug settings area ([channel-modes.md](channel-modes.md) 5.4, 7.4) | The record with its octets 0xFF, and a CRC that fits, so the area is valid to any tool |
+| The settings store (the basic privacy keys of 3.1), the sector journal (a copy of the sector written last), the staging area | 0xFF |
+| The debug link's STORAGE read | The calibration only |
+
+A write puts the stored octets back for a key that is still 0xFF, found by its system, algorithm, key ID and length (a
+secret: its record), and makes the CRC again. So reading, editing and writing a codeplug keeps the keys, and a new key
+replaces the old. A 0xFF key with no stored one counts as no key: transmit is refused. The prepared sector (`X 1`)
+starts from what the host can read, so renaming a record doesn't bring its key out.
+
+The fast codeplug protocol (its sums and patches are of the real bytes), peek and poke, and TFTP must be off; the build
+refuses them. After a write with new keys a tool's read-back shows 0xFF there: `cps_client.py` allows for it.
+
+It doesn't protect the keys from someone who has the radio: they are stored as they are, and other firmware can read
+them.
 
 ## 4. The sector journal
 

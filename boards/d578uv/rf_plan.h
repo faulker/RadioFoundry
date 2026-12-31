@@ -9,6 +9,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "rf/cal_curve/cal_curve.h"
+#include "../anytone_family/mod_gain.h"
 
 // --- The model, by the name the update mode answers with ("D578UV", "D578UVA": the standard models; "D578UV2",
 // "578UV2A": the PLUS). The name lies in the update mode's own flash, which no install writes. The models' receivers
@@ -173,35 +174,6 @@ static inline bool pa_220_calibrated(const uint8_t low[6], const uint8_t mid[6])
 static inline uint16_t pa_drive(uint8_t level, uint8_t factory)
 {
 	return level > 3u ? 0u : (uint16_t)(factory * 16u);
-}
-
-// --- The DMR modulator's gain by frequency. The VCO's modulation sensitivity changes across a band, so the
-// calibration holds a gain word per band and three gain points per band (Q11, 2048 = 1.0): UHF at 400, 460 and 520
-// MHz, VHF at 136, 174 and 225 MHz (the last segment also covers 200-300 MHz). Between points the gain is linear in
-// whole MHz (the MHz truncated, the result rounded down); below the first point it holds, past the last it goes
-// on. The modulator gets word x point / 2048, then x scale / 1000: the calibration's chain puts the outer
-// symbols a few percent under 1944 Hz, and scale (per band, measured) brings them to it ---
-#define MOD_SCALE_UHF		1033u
-#define MOD_SCALE_VHF		1042u
-
-static inline uint16_t mod_gain_at(uint16_t word, const uint16_t g[3], bool uhf, uint32_t hz)
-{
-	static const uint16_t at[2][3] = { { 136u, 174u, 225u }, { 400u, 460u, 520u } };
-	const uint16_t *p = at[uhf];
-	int32_t mhz = (int32_t)(hz / 1000000u), v;
-	if (mhz <= p[0]) {
-		v = g[0];
-	} else {
-		uint8_t k = mhz < p[1] ? 0u : 1u;
-		int32_t num = ((int32_t)g[k + 1u] - g[k]) * (mhz - p[k]), den = p[k + 1u] - p[k];
-		v = g[k] + num / den - (num % den < 0 ? 1 : 0);	// floor, also for a falling segment
-	}
-	if (v <= 0) {
-		return 0;
-	}
-	uint64_t m = (uint64_t)word * (uint32_t)v * (uhf ? MOD_SCALE_UHF : MOD_SCALE_VHF);
-	m = (m + 1024000u) / 2048000u;
-	return m > 0xFFFFu ? 0xFFFFu : (uint16_t)m;
 }
 
 #endif

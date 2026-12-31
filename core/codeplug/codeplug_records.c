@@ -5,6 +5,7 @@
 #include "codeplug/codeplug_records.h"
 #include "codeplug/codeplug_tag.h"
 #include "codeplug/codeplug_kv.h"
+#include "codeplug/key_guard.h"
 
 #if CODEPLUG_MODE_RECORDS
 
@@ -192,7 +193,11 @@ int codeplug_page_slot(codeplug_page_t *p, int num, void *items, size_t size)
 
 int codeplug_system_secret(uint8_t n, uint8_t *buf, uint16_t cap)
 {
-	return n == CODEPLUG_SYSTEM_NONE ? -1 : codeplug_kv_get((uint16_t)(CODEPLUG_KEY_SYS_KEY + n), buf, cap);
+	int len = n == CODEPLUG_SYSTEM_NONE ? -1 : codeplug_kv_get((uint16_t)(CODEPLUG_KEY_SYS_KEY + n), buf, cap);
+	if (len > 0 && len <= (int)cap && key_guard_hidden(buf, (uint32_t)len)) {
+		return -1;	// as in codeplug_traffic_key
+	}
+	return len;
 }
 
 int codeplug_traffic_key(uint8_t system, uint8_t alg, uint16_t key_id, uint8_t *key, uint16_t cap)
@@ -206,6 +211,9 @@ int codeplug_traffic_key(uint8_t system, uint8_t alg, uint16_t key_id, uint8_t *
 	while ((len = codeplug_kv_next(&c, &k, v, sizeof v)) >= 0) {
 		if (len >= (int)CODEPLUG_TRAFFIC_HDR && v[0] == system && v[1] == alg && rec_rd16(&v[2]) == key_id) {
 			int n = len - (int)CODEPLUG_TRAFFIC_HDR;
+			if (n <= (int)(sizeof v - CODEPLUG_TRAFFIC_HDR) && key_guard_hidden(&v[CODEPLUG_TRAFFIC_HDR], (uint32_t)n)) {
+				return -1;	// a hidden key written back to a radio that never had it
+			}
 			int fit = n < (int)(sizeof v - CODEPLUG_TRAFFIC_HDR) ? n : (int)(sizeof v - CODEPLUG_TRAFFIC_HDR);
 			memcpy(key, &v[CODEPLUG_TRAFFIC_HDR], (size_t)(fit < (int)cap ? fit : (int)cap));
 			return n;

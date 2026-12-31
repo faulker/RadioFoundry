@@ -183,7 +183,8 @@ static uint8_t via_now(void)
 // when anything went
 static bool beacon(uint8_t why, const position_fix_t *f)
 {
-	uint8_t via = via_now();
+	// The channel's own setting sends on the APRS frequency, whatever Send via says
+	uint8_t via = why == APRS_WHY_CHANNEL ? APRS_VIA_RF : via_now();
 	bool any = aprs_ax25_beacon(f, via != APRS_VIA_DMR);
 #if CONFIG_APRS && CONFIG_DMR
 	if (via != APRS_VIA_RF) {
@@ -221,10 +222,17 @@ void aprs_reload(void)
 	UNLOCK();
 }
 
-void aprs_ptt_end(uint32_t now_ms)
+void aprs_ptt_end(bool channel, uint32_t now_ms)
 {
 	LOCK();
 	aprs_beacon_ptt_end(&aprs_s.bc, &aprs_s.bcfg, now_ms);
+#if CONFIG_APRS_AFSK
+	if (channel) {
+		aprs_beacon_channel_end(&aprs_s.bc, &aprs_s.bcfg, now_ms);
+	}
+#else
+	(void)channel;
+#endif
 	UNLOCK();
 }
 
@@ -262,6 +270,8 @@ void aprs_tick(const aprs_radio_t *r, uint32_t now_ms)
 			aprs_beacon_sent(&aprs_s.bc, why, &bp, now_ms);
 		} else if (why == APRS_WHY_MANUAL) {
 			aprs_s.bc.manual = false;	// nowhere to send it (the view's block says why)
+		} else if (why == APRS_WHY_CHANNEL) {
+			aprs_s.bc.channel_end = false;
 		}
 	} else if (why == APRS_WHY_MANUAL) {
 		aprs_s.bc.manual = false;

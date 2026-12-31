@@ -151,6 +151,38 @@ def firmware_power(n, count):
     return (min(step, 9) * (count - 1) + 4) // 9
 
 
+def test_write_only_keys(sim):
+    """A radio with write-only keys (settings-store.md 3.2): the tool's write of a key passes its read-back check, a
+    read shows it hidden, writing that read back keeps it, and verify of the file with the key matches"""
+    A, B = cps_client.SETTINGS_AREA
+    radio = cps_client.REGIONS["radio"]
+    secret = bytes((i * 73 + 41) % 251 for i in range(32))
+    value = bytes([0, 0x25, 1, 0, 0]) + secret
+    ars = (1).to_bytes(2, "little") + (4).to_bytes(2, "little") + (3100111).to_bytes(4, "little")
+    data = ars + (0x1900).to_bytes(2, "little") + len(value).to_bytes(2, "little") + value
+    area = (b"RFKV" + bytes([1, 16]) + len(data).to_bytes(2, "little") + zlib.crc32(data).to_bytes(4, "little") +
+            bytes(4) + data).ljust(4096, b"\xff")
+    with tempfile.TemporaryDirectory(prefix="rfoundry cps ") as d:
+        dump, path = os.path.join(d, "flash.bin"), os.path.join(d, "img.bin")
+        subprocess.run([sim, "--populate", "--dump", dump], stdin=subprocess.DEVNULL, check=True)
+        cmd = f"{shlex.quote(sim)} --image {shlex.quote(dump)} --dump {shlex.quote(dump)}"
+        link = cps_client.open_cps(exec_cmd=cmd)
+        img = link.read_image(radio)
+        img[A:B] = area
+        link.write_image(img, radio, reboot=False)
+        back = link.read_image(radio)
+        check(bytes(back[A:B]) == cps_client.hide_keys(area, A) and secret not in bytes(back), "the key reads hidden")
+        check(cps_client.area_state(back[A:B]) == "valid", "the area with hidden keys still checks")
+        link.write_image(back, radio, reboot=False)
+        link.close()
+        with open(dump, "rb") as f:
+            check(f.read()[A:B] == area, "the hidden key written back keeps the radio's")
+        with open(path, "wb") as f:
+            f.write(img)
+        rc = cps_client.main(["--exec", f"{shlex.quote(sim)} --image {shlex.quote(dump)}", "--quiet", "verify", path])
+        check(rc == 0, "verify of a file with the key")
+
+
 def test_power_byte():
     """power_byte reads back as the same level on every level count, and set_channel_power writes it (test_roaming's
     sites at the bench level)"""
@@ -257,6 +289,7 @@ def main():
         check(rc == 0, "cps_client verify")
     test_channels(sim)
     test_power_byte()
+    test_write_only_keys(os.path.join(HERE, "cpsKeysSim"))
     radio = cps_client.REGIONS["radio"]
     area_cases(sim, lambda cmd: cps_client.open_cps(exec_cmd=cmd), lambda c: c.read_image(radio),
                lambda c, img: c.write_image(img, radio, reboot=False))

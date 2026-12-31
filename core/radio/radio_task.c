@@ -888,6 +888,12 @@ static void post_pair(uint8_t type, int32_t arg, uint32_t arg2, TickType_t wait)
 #if CONFIG_DMR || CONFIG_P25 || CONFIG_NXDN || CONFIG_YSF
 void radio_req_mode(uint8_t mode) { post(RREQ_MODE, mode, 0); }
 #endif
+#if CONFIG_BANDSCOPE
+void radio_req_bandscope(uint32_t center_hz, uint32_t width_hz)
+{
+	post_pair(RREQ_BANDSCOPE, (int32_t)center_hz, width_hz, pdMS_TO_TICKS(50));
+}
+#endif
 #if CONFIG_RADIO_DETOUR
 bool radio_req_detour(uint8_t op, uint32_t backstop_ms)
 {
@@ -1016,6 +1022,9 @@ static const debuglink_air_core_t bench_core = { bench_enter, bench_leave, bench
 #endif
 
 void radio_req_scan(uint8_t cmd) { post(RREQ_SCAN, cmd, 0); }
+#if CONFIG_SCAN_LISTS
+void radio_req_scan_list(uint8_t slot) { post_pair(RREQ_SCAN, RSCAN_LIST, slot, 0); }
+#endif
 void radio_req_scan_vfo(uint32_t lo_hz, uint32_t hi_hz) { post_pair(RREQ_SCAN_VFO, (int32_t)lo_hz, hi_hz, 0); }
 void radio_req_scan_dual(uint16_t pos) { post_pair(RREQ_SCAN, RSCAN_DUAL, pos, 0); }
 bool radio_dtmf_ready(void)

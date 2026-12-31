@@ -66,6 +66,15 @@ static const char features[] =
 #if CONFIG_SATELLITE_TLE
 	"SATELLITE_TLE,"
 #endif
+#if CONFIG_SCAN_LISTS
+	"SCAN_LISTS,"
+#endif
+#if CONFIG_NEARBY
+	"NEARBY,"
+#endif
+#if CONFIG_BANDSCOPE
+	"BANDSCOPE,"
+#endif
 #if CONFIG_APRS
 	"APRS,"
 #endif
@@ -74,6 +83,9 @@ static const char features[] =
 #endif
 #if CONFIG_APRS_RX
 	"APRS_RX,"
+#endif
+#if CONFIG_APRS_RADAR
+	"APRS_RADAR,"
 #endif
 #if CONFIG_APRS_IGATE
 	"APRS_IGATE,"
@@ -98,6 +110,12 @@ static const char features[] =
 #endif
 #if CONFIG_DMR_AES
 	"DMR_AES,"
+#endif
+#if CONFIG_KEYS_WRITE_ONLY
+	"KEYS_WRITE_ONLY,"
+#endif
+#if CONFIG_DMR_ARC4
+	"DMR_ARC4,"
 #endif
 #if CONFIG_DMR_TRUNK
 	"DMR_TRUNK,"

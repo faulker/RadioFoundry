@@ -770,6 +770,42 @@
     "APRS_RX"
    ]
   },
+  "aprs_radar": {
+   "group": "tools",
+   "needs": [
+    "APRS_RADAR"
+   ]
+  },
+  "aprs_radar_nopos": {
+   "group": "tools",
+   "needs": [
+    "APRS_RADAR"
+   ]
+  },
+  "bandscope": {
+   "group": "tools",
+   "needs": [
+    "BANDSCOPE"
+   ]
+  },
+  "bandscope_range": {
+   "group": "tools",
+   "needs": [
+    "BANDSCOPE"
+   ]
+  },
+  "bandscope_listening": {
+   "group": "tools",
+   "needs": [
+    "BANDSCOPE"
+   ]
+  },
+  "scan_menu": {
+   "group": "channels",
+   "needs": [
+    "SCAN_LISTS"
+   ]
+  },
     "satellite": {
      "group": "tools",
      "needs": [

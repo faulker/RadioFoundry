@@ -5,6 +5,7 @@
 #include <string.h>
 #include "codeplug/codeplug_tag.h"
 #include "codeplug/codeplug_kv.h"
+#include "dmr/dmrAes.h"
 #include "storage/storage.h"
 
 #define TAG_PARAMS_MAX	64u	// the longest parameter block this firmware writes (it reads and keeps any length)
@@ -188,8 +189,9 @@ void codeplug_tag_apply(uint16_t number, channel_t *ch)
 #if CONFIG_DMR_AES
 	if (t.kind == CODEPLUG_KIND_DMR_AES) {
 		uint8_t block[CODEPLUG_TAG_HEAD_MAX + 2];
-		ch->aes_ref = codeplug_tag_params(number, ch, block, 2) >= 2 && block[0] == 0x25 ?
-			      (uint16_t)(1u + block[1]) : 0;
+		bool known = codeplug_tag_params(number, ch, block, 2) >= 2 && dmrAesKeyBytes(block[0]) != 0;
+		ch->aes_ref = known ? (uint16_t)(1u + block[1]) : 0;
+		ch->aes_alg = known ? block[0] : 0;
 	}
 #endif
 	ch->rx_only = (t.flags & CODEPLUG_TAG_TX) == 0;
@@ -222,7 +224,7 @@ bool codeplug_tag_after_write(uint16_t number, const channel_t *ch, uint8_t acti
 #if CONFIG_DMR_AES
 	if (ch->kind == CODEPLUG_KIND_DMR_AES && ch->aes_ref >= 1 && ch->aes_ref <= 256) {
 		codeplug_tag_t aes = { .kind = ch->kind, .system = ch->system, .flags = ch->rx_only ? 0 : CODEPLUG_TAG_TX };
-		uint8_t params[] = { 0x25, (uint8_t)(ch->aes_ref - 1) };
+		uint8_t params[] = { ch->aes_alg, (uint8_t)(ch->aes_ref - 1) };
 		if (action == CODEPLUG_TAG_W_FOLLOW)
 			return rewrite_checked(number, t->check, ch->name, &aes, params, sizeof params);
 		return codeplug_tag_write(number, ch->name, &aes, params, sizeof params);

@@ -15,6 +15,7 @@
 static dmrAesState_t channel_keys;
 static uint16_t channel_key_ref;
 static uint8_t channel_key_system;
+static uint8_t channel_key_alg;
 static bool channel_tx_allowed;
 static dmrAesSeq_t aes_seq;		// the radio's MI sequence, every key
 
@@ -25,7 +26,8 @@ void radio_aes_start(uint32_t saved)
 
 uint8_t radio_aes_tx_deny(const channel_t *ch)
 {
-	if (!ch->aes_ref || channel_key_ref != ch->aes_ref || channel_key_system != ch->system || !channel_tx_allowed)
+	if (!ch->aes_ref || channel_key_ref != ch->aes_ref || channel_key_system != ch->system ||
+	    channel_key_alg != ch->aes_alg || !channel_tx_allowed)
 		return TXDENY_AES_KEY;
 	return aes_seq.left == 0 ? TXDENY_AES_WAIT : TXDENY_NONE;
 }
@@ -49,11 +51,13 @@ bool radio_aes_configure(const channel_t *ch, dmr_call_config_t *cfg)
 	channel_tx_allowed = false;
 	channel_key_ref = 0;
 	channel_key_system = ch->system;
+	channel_key_alg = ch->aes_alg;
+	uint8_t want = dmrAesKeyBytes(ch->aes_alg);
 	dmrAesSetKey(&channel_keys, 0, 0, 0, NULL);
-	if (ch->aes_ref && ch->aes_ref <= 256 && codeplug_system(ch->system, &sys, block, 0) >= 0 &&
+	if (want != 0 && ch->aes_ref && ch->aes_ref <= 256 && codeplug_system(ch->system, &sys, block, 0) >= 0 &&
 	    sys.type == CODEPLUG_SYSTYPE_DMR_AES &&
-	    codeplug_traffic_key(ch->system, DMR_AES_ALG_AES256, id, key, sizeof key) == sizeof key) {
-		dmrAesSetKey(&channel_keys, 0, DMR_AES_ALG_AES256, id, key);
+	    codeplug_traffic_key(ch->system, ch->aes_alg, id, key, sizeof key) == want) {
+		dmrAesSetKey(&channel_keys, 0, ch->aes_alg, id, key);
 		dmrAesSetTx(&channel_keys, 0);
 		channel_key_ref = ch->aes_ref;
 		channel_tx_allowed = (sys.flags & CODEPLUG_SYS_TX) != 0;

@@ -357,6 +357,7 @@ range without letting them corrupt the live settings. It can ignore the range, o
 | 0x00E0 | 0x28 | General settings: callsign at 0x00E0 (8 bytes), DMR ID at 0x00E8 (7.3.2) |
 | 0x1400 | 0x78 | DTMF signaling settings (7.3.9). The DTMF durations are at 0x1472 (5 bytes) |
 | 0x1588 | 8 x 0x40 | APRS configurations (7.3.8), to 0x1788 |
+| 0x1790 | 0x40 + 64 x 0x58 | Scan lists (7.3.9), to 0x2DCF |
 | 0x2F88 | 63 x 0x20 | DTMF contacts (7.3.7), to 0x3768 |
 | 0x3780 | 0x10 + 128 x 0x38 | Channel bank 0: a 16 byte in-use bitmap, then channels 1-128 at 0x3790 (to 0x538F) |
 | 0x6000 | 4 + 70 | LUCZ, last used channel in each zone (7.3.10) |
@@ -444,7 +445,7 @@ assuming 500 ms steps (`codeplug.c` `GEN_HANG_UNIT_MS`, `dmr-voice.md` 7); that 
 | 0x2A | 1 | SFR byte B (ours; was unused, see below) |
 | 0x2B | 1 | RX group list (TG list) index, 1-based, 0 = none |
 | 0x2C | 1 | Color code 0-15 |
-| 0x2D | 1 | APRS configuration index, 1-based, 0 = none |
+| 0x2D | 1 | APRS configuration index, 1-based, 0 = none. RadioFoundry: 1-8 sends our position after each PTT transmission on the channel ([aprs.md](aprs.md) 7); the frequency is the radio's APRS setting. Other values read as none and are kept |
 | 0x2E | 2 | TX contact index, LE, 1-based, 0 = none |
 | 0x30 | 1 | flag1: bits 0-1 talker alias TX on TS1, bits 2-3 on TS2 (0 off, 1 APRS, 2 text, 3 both). RadioFoundry reads APRS as "our position in this channel's calls" (GPS Info, `dmr-voice.md` 3.1), in builds without APRS too |
 | 0x31 | 1 | flag2: bit 6 = timeslot 2 (clear = TS1) |
@@ -543,6 +544,20 @@ but a 64th would overlap the channel bank 0 bitmap at 0x3780. Use 63.
 | 0x3B | 2 | Reserved |
 | 0x3D | 1 | Flags: bit 0 300 baud (else 1200); bit 1 use the fixed position; bit 2 transmit QSY info; bit 3 beacon silently; bits 5-7 position ambiguity |
 | 0x3E | 2 | Magic / version, LE: 0x4153 now. 0x4152 was the older layout, whose ambiguity field sat one bit lower; RadioFoundry accepts both and reads the ambiguity field at the matching position |
+
+#### 7.3.9 Scan list bank (EEPROM 0x1790, to 0x2DCF)
+
+A CPS feature kept from the GD-77 layout, as qdmr writes it. The open firmware ignores it. 64 in-use bytes (0x01 = used), then 64 records of 88 bytes from 0x17D0:
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0x00 | 15 | Name, 0xFF padded |
+| 0x0F | 1 | Flags (not used here) |
+| 0x10 | 64 | 32 members, little endian: channel number + 1. 0 ends the list, 1 is "the selected channel" (skipped here) |
+| 0x50 | 6 | Priority channels 1 and 2, and the revert channel, as members (not used here) |
+| 0x56 | 2 | Hold time (25 ms), priority sample time (250 ms) (not used here) |
+
+An edit on the radio keeps the fields it doesn't use.
 
 #### 7.3.9 DTMF signaling (EEPROM 0x1400, 120 bytes)
 

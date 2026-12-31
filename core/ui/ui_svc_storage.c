@@ -353,7 +353,10 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 	case UI_SET_STRIP:
 		return (SETTINGS_FIELD(accent) & SETTINGS_ACCENT_PLAIN) == 0;
 	case UI_SET_UPDOWN_HOME:
-		return settings_updown_home_of(SETTINGS_FIELD(updown_home));
+		return SETTINGS_FIELD(home_nav) >> 4 ? SETTINGS_FIELD(home_nav) >> 4 :
+			settings_updown_home_of(SETTINGS_FIELD(updown_home));
+	case UI_SET_KNOB_HOME:
+		return SETTINGS_FIELD(home_nav) & 0x0F;
 	case UI_SET_LABEL_FIRST:
 		return (SETTINGS_FIELD(updown_home) & SETTINGS_HOME_LABEL_FIRST) != 0;
 	case UI_SET_LOW_BATTERY:
@@ -556,6 +559,7 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 	case UI_SET_ACCENT:
 	case UI_SET_STRIP:
 	case UI_SET_UPDOWN_HOME:
+	case UI_SET_KNOB_HOME:
 	case UI_SET_LOW_BATTERY:
 	case UI_SET_AUTO_OFF_MIN:
 		st = settings_begin();
@@ -567,7 +571,9 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 		} else if (id == UI_SET_STRIP) {
 			st->accent = (uint8_t)(value ? st->accent & ~SETTINGS_ACCENT_PLAIN : st->accent | SETTINGS_ACCENT_PLAIN);
 		} else if (id == UI_SET_UPDOWN_HOME) {
-			st->updown_home = (uint8_t)((st->updown_home & ~SETTINGS_SMALL_MASK) | clamp16(value, 0, 2));
+			settings_set_updown_home(st, (uint8_t)clamp16(value, 0, UI_HOME_COUNT - 1));
+		} else if (id == UI_SET_KNOB_HOME) {
+			settings_set_knob_home(st, (uint8_t)clamp16(value, 0, UI_HOME_COUNT - 1));
 		} else if (id == UI_SET_LOW_BATTERY) {
 			st->low_batt_pct = (uint8_t)clamp16(value, 0, 50);
 		} else {
@@ -884,19 +890,27 @@ static void save_channel_job(void *ctx);
 #if CONFIG_DMR_AES && CONFIG_CHANNEL_EDIT
 void ui_svc_next_aes_key(channel_t *c)
 {
-	// Step through system/PI key ID in numeric order. Read only the public record headers.
-	uint32_t current = c->kind == CODEPLUG_KIND_DMR_AES ? (uint32_t)c->system * 256 + c->aes_ref : 0;
-	uint32_t best = 0x10000u;
+	// Step through system / algorithm / PI key ID in this order. Read only the public record headers.
+	static const uint8_t algs[] = { DMR_AES_ALG_AES256, DMR_AES_ALG_AES128, DMR_AES_ALG_ARC4 };
+	const uint32_t none = 256u * sizeof algs * 256u;
+	uint32_t current = 0, best = none;
+	if (c->kind == CODEPLUG_KIND_DMR_AES)
+		for (unsigned a = 0; a < sizeof algs; a++)
+			if (algs[a] == c->aes_alg || (a == 0 && c->aes_alg == 0))
+				current = (c->system * (uint32_t)sizeof algs + a) * 256u + c->aes_ref;
 	codeplug_kv_cursor_t cursor;
 	uint8_t hdr[CODEPLUG_TRAFFIC_HDR];
 	uint16_t record;
 	int len;
 	codeplug_kv_begin(&cursor, CODEPLUG_KEY_TRAFFIC, CODEPLUG_KEY_TRAFFIC + 1023);
 	while ((len = codeplug_kv_next(&cursor, &record, hdr, sizeof hdr)) >= 0) {
-		if (len != CODEPLUG_TRAFFIC_HDR + DMR_AES_KEY_BYTES || hdr[0] == CODEPLUG_SYSTEM_NONE ||
-		    hdr[1] != DMR_AES_ALG_AES256 || hdr[3] != 0)
+		int bytes = len >= (int)CODEPLUG_TRAFFIC_HDR ? dmrAesKeyBytes(hdr[1]) : 0;
+		if (bytes == 0 || len != (int)CODEPLUG_TRAFFIC_HDR + bytes || hdr[0] == CODEPLUG_SYSTEM_NONE || hdr[3] != 0)
 			continue;
-		uint32_t rank = (uint32_t)hdr[0] * 256 + hdr[2] + 1;
+		uint32_t a = 0;
+		while (algs[a] != hdr[1])	// every algorithm with a key length is in algs
+			a++;
+		uint32_t rank = (hdr[0] * (uint32_t)sizeof algs + a) * 256u + hdr[2] + 1;
 		if (rank > current && rank < best) {
 			codeplug_system_t sys;
 			uint8_t block[CODEPLUG_SYS_HDR];
@@ -904,9 +918,11 @@ void ui_svc_next_aes_key(channel_t *c)
 				best = rank;
 		}
 	}
-	c->kind = best == 0x10000u ? CODEPLUG_KIND_NONE : CODEPLUG_KIND_DMR_AES;
-	c->system = best == 0x10000u ? CODEPLUG_SYSTEM_NONE : (uint8_t)((best - 1) >> 8);
-	c->aes_ref = best == 0x10000u ? 0 : (uint16_t)(1u + ((best - 1) & 255));
+	bool found = best != none;
+	c->kind = found ? CODEPLUG_KIND_DMR_AES : CODEPLUG_KIND_NONE;
+	c->system = found ? (uint8_t)((best - 1) / 256u / sizeof algs) : CODEPLUG_SYSTEM_NONE;
+	c->aes_alg = found ? algs[(best - 1) / 256u % sizeof algs] : 0;
+	c->aes_ref = found ? (uint16_t)(1u + ((best - 1) & 255)) : 0;
 }
 #endif
 
@@ -925,7 +941,13 @@ static void zone_edit_job(void *ctx);
 #if CONFIG_KEY_ASSIGN
 static void key_write_job(void *ctx);
 #endif
+#if CONFIG_SCAN_LISTS
+static void scan_list_job(void *ctx);
+#endif
 static void (*const cp_jobs[])(void *ctx) = {
+#if CONFIG_SCAN_LISTS
+	scan_list_job,
+#endif
 	save_channel_job, write_channel_job, name_job,
 #if CONFIG_DMR
 	dmr_id_job, save_target_job,
@@ -1755,6 +1777,51 @@ bool ui_svc_name_set(uint8_t which, const char *text)
 	job.name[CODEPLUG_NAME_LEN] = '\0';
 	return cp_post(name_job);
 }
+
+#if CONFIG_SCAN_LISTS
+// --- Scan lists: a channel into a list or out of it, or the list's name. What the job did is told by the next poll, on the UI task ---
+static struct {
+	uint16_t channel;	// 0: name instead
+	char name[CODEPLUG_SCAN_LIST_NAME + 1];
+	uint8_t slot;
+	volatile uint8_t did;	// codeplug_list_t + 1 once the job ran, 0 nothing to tell
+} sl_job;
+
+static void scan_list_job(void *ctx)
+{
+	(void)ctx;
+	sl_job.did = (uint8_t)((sl_job.channel != 0 ? codeplug_scan_list_toggle(sl_job.slot, sl_job.channel) :
+				codeplug_scan_list_rename(sl_job.slot, sl_job.name)) + 1u);
+}
+
+bool ui_svc_scan_list_toggle(uint8_t slot, uint16_t channel)
+{
+	if (job_busy() || sl_job.did != 0)
+		return false;
+	sl_job.slot = slot;
+	sl_job.channel = channel;
+	return cp_post(scan_list_job);
+}
+
+bool ui_svc_scan_list_rename(uint8_t slot, const char *name)
+{
+	if (job_busy() || sl_job.did != 0 || strlen(name) >= sizeof sl_job.name)
+		return false;
+	strcpy(sl_job.name, name);
+	sl_job.slot = slot;
+	sl_job.channel = 0;
+	return cp_post(scan_list_job);
+}
+
+void ui_svc_scan_lists_poll(void)
+{
+	const uint8_t did = sl_job.did;
+	if (did != 0) {
+		sl_job.did = 0;
+		ui_scan_list_done(sl_job.slot, (codeplug_list_t)(did - 1u));
+	}
+}
+#endif
 
 #if CONFIG_KEY_ASSIGN
 // --- Side keys (core/input/keyassign.h): the codeplug's quick-key slots, a copy here (UI task only), the key map

@@ -361,6 +361,22 @@ six nibbles, most significant first. Each nibble replaces on-air bits 71, 67, 63
 frame in that order (air index 0 first). These four speech bits cannot be recovered by decrypting the frame. Host
 tests check the transmitted nibbles against captured calls with different input speech.
 
+**ARC4 and AES-128 (`CONFIG_DMR_ARC4`, off by default).** The scheme's other ciphers, on the same channel kind, keys, PI
+header, frame layout and late entry. The channel tag's and the traffic key's algorithm says which; a build without them
+reads such a channel as one without a key.
+
+| | AES-128 | ARC4 |
+|---|---|---|
+| Algorithm ID (received also) | 0x24 (0x04) | 0x21 (0x01) |
+| Key | 16 octets | 5 octets |
+| Superframe's MI | as AES-256 | 32 steps of the LFSR with new bit 0 = bits 31, 3 and 1 XORed |
+| Keystream | as AES-256, ten rounds | ARC4 with the key and the superframe's MI (9 octets), the first 256 octets not used, started again each superframe |
+
+They follow published descriptions and were checked bit for bit, both ways, against an independent implementation on a
+PC; not on air. ARC4's 40-bit key can be broken with a PC: the channel shows as ARC4, never AES. Its overs take their
+first MI from the same sequence (5.1.1), but its own LFSR steps from there, so that rule doesn't promise ARC4 overs
+never share keystream.
+
 #### 5.1.1 The MI sequence
 
 OFB gives the same keystream whenever an IV comes back, and two overs under one keystream give a listener the XOR of

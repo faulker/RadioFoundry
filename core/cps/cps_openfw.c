@@ -12,6 +12,7 @@
 #include "board.h"
 #include "codeplug/codeplug.h"
 #include "codeplug/codeplug_kv.h"
+#include "codeplug/key_guard.h"
 #include "settings/settings.h"
 #include "storage/storage.h"
 
@@ -253,6 +254,9 @@ static void read_flash(uint32_t addr, uint16_t len)
 		if (!board.flash->read(addr + off, c + h, n)) {
 			memset(c + h, 0xFF, n);
 		}
+#if CONFIG_KEYS_WRITE_ONLY
+		key_guard_mask(addr + off, c + h, n);
+#endif
 		if (overlay) {
 			overlay_vfo(addr + off, c + h, n, vfo);
 		}
@@ -412,6 +416,9 @@ static void cmd_write(void)
 			refuse();
 			return;
 		}
+#if CONFIG_KEYS_WRITE_ONLY
+		key_guard_mask(addr, sector, STORAGE_SECTOR);	// the host edits what it can read: no key moves elsewhere
+#endif
 		sector_addr = addr;
 		sector_cal = cal;
 		stats.pending = true;
@@ -443,6 +450,9 @@ static void cmd_write(void)
 			return;
 		}
 		cps_openfw_vfo_written(sector_addr, sector, last_rx_ms);
+#if CONFIG_KEYS_WRITE_ONLY
+		key_guard_fill(sector_addr, sector);
+#endif
 		// A settings area sector that would wipe or overwrite the radio's keys against the transfer rule (a tool
 		// without the area writes it 0xFF) is acknowledged and left as it is (codeplug-settings.md 6)
 		bool ok = codeplug_kv_commit(sector_addr, sector);

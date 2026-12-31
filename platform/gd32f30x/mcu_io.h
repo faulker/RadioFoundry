@@ -114,6 +114,8 @@ static inline void mcu_exti_disable(uint32_t lines) { EXTI_INTEN &= ~lines; }
 #define MCU_TIM5_HANDLER	TIMER4_IRQHandler
 #define MCU_TIM6_IRQn		TIMER5_IRQn
 #define MCU_TIM6_HANDLER	TIMER5_IRQHandler
+#define MCU_TIM7_IRQn		TIMER6_IRQn
+#define MCU_TIM7_HANDLER	TIMER6_IRQHandler
 
 static inline void mcu_tim_clock_on(uint32_t n)
 {

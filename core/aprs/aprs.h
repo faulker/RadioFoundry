@@ -44,7 +44,8 @@ typedef enum {
 } aprs_region_t;
 
 typedef enum {
-	APRS_PATH_NONE, APRS_PATH_WIDE1, APRS_PATH_WIDE1_WIDE2, APRS_PATH_WIDE2, APRS_PATH_WIDE2_2, APRS_PATH_COUNT,
+	APRS_PATH_NONE, APRS_PATH_WIDE1, APRS_PATH_WIDE1_WIDE2, APRS_PATH_WIDE2, APRS_PATH_WIDE2_2,
+	APRS_PATH_WIDE1_WIDE2_2, APRS_PATH_COUNT,	// stored: a new one goes last, seven at most (settings_aprs_cp_path)
 } aprs_path_t;
 
 typedef enum { APRS_VIA_RF, APRS_VIA_DMR, APRS_VIA_BOTH, APRS_VIA_COUNT } aprs_via_t;
@@ -172,8 +173,9 @@ typedef struct {
 void aprs_init(uint32_t now_ms);
 // Every radio poll
 void aprs_tick(const aprs_radio_t *r, uint32_t now_ms);
-// Our own transmission (PTT, not APRS) ended: the "after PTT" trigger
-void aprs_ptt_end(uint32_t now_ms);
+// Our own transmission (PTT, not APRS) ended: the "after PTT" trigger. channel: its channel has its APRS setting on, so
+// our position follows on the APRS frequency
+void aprs_ptt_end(bool channel, uint32_t now_ms);
 // The settings changed underneath (RREQ_RELOAD): read them again
 void aprs_reload(void);
 
