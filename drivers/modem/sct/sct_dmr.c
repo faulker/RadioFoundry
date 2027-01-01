@@ -44,6 +44,7 @@
 #define VF_FRAMES		32	// voice frames held (voice_frames): a full TX queue's and a block's
 #define VF_BURST		(DMR_VOICE_BYTES / PLAY_FRAME_BYTES)
 #define VF_BLOCK_MS		80	// a CHAN_D block: PLAY_FRAMES frames of 20 ms
+#define VF_RISE_WAIT_MS		300	// no burst seen on air by then (114 ms at most measured): the blocks go anyway
 #define VF_TX_PRIME		2	// blocks the modulator gets at the first voice burst, then one each VF_BLOCK_MS
 // A voice burst waits this long past its time for the block with its frames. The chip reports four frames per 80 ms
 // block and a burst takes three per 60 ms, so a burst's last frame comes up to a block after its time, plus the
@@ -196,6 +197,11 @@ static struct {
 	uint8_t vf;		// hal_vf_mode_t
 	bool vf_feed;
 	uint8_t vf_io, vf_head, vf_n;
+	uint16_t vf_late;	// HAL_VF_CODEC: frames silence went out for, to drop when they come
+	// HAL_VF_CODEC on a board with vf_prime_ms: the blocks wait for the voice's first burst (the vf_first-th) to
+	// go on air (vf_risen, at vf_rise_ms; before that, since when they wait)
+	bool vf_wait, vf_risen;
+	uint32_t vf_first, vf_rise_ms;
 	uint32_t vf_next;
 	uint8_t vf_buf[VF_FRAMES * PLAY_FRAME_BYTES];
 
@@ -550,6 +556,8 @@ static void vf_clear(void)
 {
 	s.vf_head = 0;
 	s.vf_n = 0;
+	s.vf_late = 0;
+	s.vf_wait = false;
 	s.vf_feed = false;
 	if (s.vf == HAL_VF_CODEC && !s.play && !s.rec)
 		s.play_n = s.rec_n = 0;	// the decoder's part block and the encoder's frames (rec_frame) of a call before
@@ -620,8 +628,11 @@ static void vf_block(void)
 	uint8_t buf[PLAY_FRAMES * PLAY_FRAME_BYTES];
 
 	for (uint8_t i = 0; i < PLAY_FRAMES; i++)
-		if (!vf_take(&buf[i * PLAY_FRAME_BYTES]))
+		if (!vf_take(&buf[i * PLAY_FRAME_BYTES])) {
 			s.st.vf_tx_short++;
+			if (s.vf == HAL_VF_CODEC)
+				s.vf_late++;
+		}
 	sct_pkt_begin(&p, SCT_TYPE_CONTROL);
 	sct_pkt_add(&p, SCT_F_CHAN_D, buf, sizeof(buf));
 	if (send(&p))
@@ -637,14 +648,50 @@ static void vf_feed_step(void)
 	s.vf_next += VF_BLOCK_MS;
 }
 
-static void vf_feed_start(void)
+static void vf_prime(void)
 {
-	if (!s.vf || s.vf_feed)
-		return;
+	s.vf_wait = false;
 	s.vf_feed = true;
 	for (uint8_t i = 0; i < VF_TX_PRIME; i++)
 		vf_block();
 	s.vf_next = s.now + VF_BLOCK_MS;
+}
+
+// The call's voice starts: the blocks go now, or on a board with vf_prime_ms once vf_prime_step says so
+static void vf_feed_start(void)
+{
+	if (!s.vf || s.vf_feed || s.vf_wait)
+		return;
+	if (s.vf != HAL_VF_CODEC || s.port->vf_prime_ms == 0 || s.port->burst_edges == NULL) {
+		vf_prime();
+		return;
+	}
+	s.vf_wait = true;
+	s.vf_risen = false;
+	s.vf_first = s.tx_sent + 1u;	// each frame before it has a burst of its own
+	s.vf_rise_ms = s.now;
+}
+
+// Encrypted frames must go out in the places they were encrypted for, and where the chip puts the first one depends on
+// when it gets it in its own burst timing, not ours. So the blocks go vf_prime_ms after the voice's first burst went on
+// air, where the chip always fills the same first places itself (vf_skip): our frames for those are dropped
+static void vf_prime_step(void)
+{
+	uint8_t f[PLAY_FRAME_BYTES];
+
+	if (!s.vf_wait)
+		return;
+	if (!s.vf_risen && (s.port->burst_edges() - s.tx_edges + 1u >= 2u * s.vf_first ||
+			    (int32_t)(s.now - s.vf_rise_ms) >= VF_RISE_WAIT_MS)) {
+		s.vf_risen = true;
+		s.vf_rise_ms = s.now;
+	}
+	if (!s.vf_risen || (int32_t)(s.now - s.vf_rise_ms) < s.port->vf_prime_ms)
+		return;
+	for (uint8_t i = 0; i < s.port->vf_skip; i++)
+		if (!vf_take(f))
+			s.vf_late++;
+	vf_prime();
 }
 
 // --- TX ---
@@ -882,6 +929,7 @@ static void tx_step(void)
 {
 	if (s.tx == TX_IDLE)
 		return;
+	vf_prime_step();
 	vf_feed_step();
 	// Unanswered within the Packet Interface's time: the packet may be lost, but a transmission is under way
 	if (s.mode_wait && (int32_t)(s.now - s.mode_ms) >= SCT_DMR_MODE_WAIT_MS) {
@@ -2658,8 +2706,14 @@ static bool x_tx_queue(const dmr_tx_burst_t *b)
 	s.q_count++;
 	// The voice goes to the modulator ahead of the bursts: their frames, as queued
 	if (s.vf && b->kind == DMR_BURST_VOICE && b->len >= DMR_VOICE_BYTES)
-		for (uint8_t i = 0; i < VF_BURST; i++)
-			vf_put(&b->payload[i * PLAY_FRAME_BYTES]);
+		for (uint8_t i = 0; i < VF_BURST; i++) {
+			// Silence went out in this frame's place: sent now, it and every frame after it would be out of
+			// step with an AES call's keystream, which is per frame
+			if (s.vf_late != 0)
+				s.vf_late--;
+			else
+				vf_put(&b->payload[i * PLAY_FRAME_BYTES]);
+		}
 	tx_pump();
 	return true;
 }

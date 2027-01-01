@@ -1786,7 +1786,7 @@ static void tx_fill(uint32_t now)
 		while (from_source && s.stage_n < DMR_AMBE_FRAMES_PER_BURST && s.source && s.source->next &&
 		       s.source->next(s.stage[s.stage_n], s.source->ctx))
 			s.stage_n++;
-		if (from_source && s.stage_n < DMR_AMBE_FRAMES_PER_BURST && inflight > 1)
+		if (from_source && s.stage_n < DMR_AMBE_FRAMES_PER_BURST && inflight >= (s.cfg.tx_keep ? s.cfg.tx_keep : 2u))
 			return;	// not due yet: wait for the encoder
 		while (s.stage_n < DMR_AMBE_FRAMES_PER_BURST) {
 			memcpy(s.stage[s.stage_n++], dmr_ambe_silence, DMR_AMBE_FRAME_BYTES);

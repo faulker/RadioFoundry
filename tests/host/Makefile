@@ -925,6 +925,16 @@ SCT := $(ROOT)/drivers/modem/sct/sct_pkt.c $(ROOT)/drivers/modem/sct/sct_host.c 
 sctTest: sctTest.c $(SCT) $(wildcard $(ROOT)/drivers/modem/sct/*.h) $(ROOT)/hal/hal_dmr_modem.h
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DSCT_LINK_READERS=1 -o $@ sctTest.c $(SCT) -lm $(CRC16)
 
+# An encrypted over end to end on the SCT baseband: call stack -> driver -> a fake chip with a real-time encoder
+TESTS   += sctVoiceChainTest
+SVCHAIN := sctVoiceChainTest.c $(SCT) $(CORE)/dmr/call/dmr_call.c $(CORE)/dmr/call/dmr_lc.c $(CORE)/dmr/fec/dmrCach.c \
+           $(CORE)/dmr/sfr.c $(CORE)/dmr/ambe/ambeFec.c
+sctVoiceChainTest: $(SVCHAIN) $(wildcard $(ROOT)/drivers/modem/sct/*.h $(CORE)/dmr/call/*.h) $(ROOT)/hal/hal_dmr_modem.h
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DDMR_RX_TRACE=0 -o $@ $(SVCHAIN) $(RXSEEN) -lm $(CRC16)
+run: run-sctvoice
+run-sctvoice: sctVoiceChainTest
+	./sctVoiceChainTest
+
 # The SCT3288 NXDN image driver on a fake chip: bring-up, reports, the paced transmit
 TESTS   += sctNxdnTest
 sctNxdnTest: sctNxdnTest.c $(ROOT)/drivers/modem/sct/sct_nxdn.c $(ROOT)/drivers/modem/sct/sct_pkt.c $(wildcard $(ROOT)/drivers/modem/sct/*.h) $(ROOT)/hal/hal_nxdn_modem.h

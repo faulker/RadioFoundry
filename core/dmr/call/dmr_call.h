@@ -163,6 +163,9 @@ typedef struct {
 	// Bursts queued ahead of the air, 0 = DMR_CALL_TX_MAX_INFLIGHT. Each one is 60 ms more between the end being
 	// decided and it going out. A modem that makes the voice itself needs no audio buffered here, so it takes fewer
 	uint8_t tx_ahead;
+	// Voice bursts always kept queued, 0 = 2: with fewer, a burst the encoder hasn't filled goes out with silence in
+	// it instead of waiting. At most tx_ahead
+	uint8_t tx_keep;
 	// Receive both slots through a repeater (rmo): a trunked control channel (CONFIG_DMR_TRUNK). The stack still
 	// takes calls on ts only; the other slot reaches the RX tap (dmr_call_set_rx_tap)
 	bool both_slots;

@@ -2319,7 +2319,9 @@ static void dmr_configure(radio_sm_t *sm)
 		cfg.permit_busy = permit_busy;
 	}
 	if (board_modem_voice())
-		cfg.tx_ahead = MODEM_VOICE_TX_AHEAD;
+		cfg.tx_ahead = privacy ? HAL_VF_TX_AHEAD : MODEM_VOICE_TX_AHEAD;
+	if (board_modem_voice() && privacy)
+		cfg.tx_keep = HAL_VF_TX_KEEP;
 #if CONFIG_DMR_TRUNK
 	// A trunked system: both slots on the control channel; on a payload channel the engine chose the call, so it
 	// plays whatever its talkgroup, and PTT talks to it

@@ -78,6 +78,9 @@ typedef struct {
 	// its last burst, not at the chip's "far end done" about 17 ms later, and the receiver is back
 	// that much sooner (modem-sct.md 3)
 	uint32_t (*burst_edges)(void);
+	// Optional (0: at the voice's start), with burst_edges: HAL_VF_CODEC's first blocks go this long after the voice's
+	// first burst went on air, and the chip fills the voice's first vf_skip places itself. Both measured per board
+	uint8_t vf_prime_ms, vf_skip;
 	// Optional: more fields for the start packet (TYPE 0x05), sent in order after the driver's: settings the
 	// board takes from its calibration, for example. A field whose length is wrong fails start
 	const sct_field_t *start_fields;

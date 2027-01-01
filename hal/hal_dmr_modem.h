@@ -16,6 +16,11 @@
 
 // hal_dmr_modem_t.voice_frames
 typedef enum { HAL_VF_OFF, HAL_VF_RELAY, HAL_VF_CODEC } hal_vf_mode_t;
+// Voice bursts a stack queues ahead in HAL_VF_CODEC, and how many it never goes below: the modem's vocoder can take
+// fifteen frames around the first one (seven it drops, then two blocks), and a frame it lacks is silence on air, in the place of one encrypted for it. The
+// encoder works in real time, so the stack makes up the lead itself, with silence it encrypts
+#define HAL_VF_TX_AHEAD		6
+#define HAL_VF_TX_KEEP		5
 
 typedef enum { DMR_SYNC_NONE, DMR_SYNC_MS, DMR_SYNC_BS, DMR_SYNC_TS1, DMR_SYNC_TS2 } dmr_sync_family_t;
 

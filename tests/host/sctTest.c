@@ -4566,6 +4566,72 @@ static void test_dmr_voice_codec(void)
 	m->stop();
 }
 
+// An encrypted over's frames must go out in the places they were encrypted for: a receiver's AES keystream is per frame,
+// so one silent frame put in front of the others made the whole over noise. A stack that keeps `ahead` voice bursts
+// queued, one more each time a burst starts, and queues nothing for `gap` bursts from burst `gap_at`. Returns the frames
+// out of place among the voice frames sent; *shorts counts the silent ones
+static int vf_codec_over(int ahead, int gap_at, int gap, uint32_t *shorts)
+{
+	sct_dmr_stats_t st0, st;
+	uint32_t t = 3000;
+	int queued = 0, frame = 0, bad = 0;
+
+	start();
+	m->voice_frames(HAL_VF_CODEC);
+	answer_start(t - 100);
+	sct_dmr_get_stats(&st0);
+	fake_now = t;
+	CHECK(tx_begin_answered(DMR_TIMING_OWN, 1, DMR_ACCESS_IMPOLITE));
+	sct_dmr_poll(t);
+	dmr_tx_burst_t b = burst(DMR_BURST_VOICE_LC_HEADER, 0, 12);
+	CHECK(m->tx_queue(&b));
+	for (int started = 0; started < 24; started++) {
+		int want = started + ahead;
+
+		if (started >= gap_at && started < gap_at + gap)
+			want = queued;
+		for (uint32_t ms = 0; ms < 60; ms += 5) {
+			if (ms == 20)
+				frame_ok(t + ms);
+			sct_dmr_poll(t + ms);
+			// The next burst comes once the one before has started, as the stack does it: not in time for that one
+			for (; ms == 0 && queued < want; queued++) {
+				b = burst(DMR_BURST_VOICE, (uint8_t)(queued % 6), 27);
+				for (int f = 0; f < 3; f++)
+					memset(&b.payload[9 * f], 0x10 + 3 * queued + f, 9);
+				CHECK(m->tx_queue(&b));
+			}
+			for (int i = 0; i < nsent; i++) {
+				const uint8_t *d = chan_d_sent(i);
+
+				for (int f = 0; d != NULL && f < 4; f++, frame++)
+					bad += d[9 * f] != 0x10 + frame && d[9 * f] != 0xB9;
+			}
+			nsent = 0;
+		}
+		t += 60;
+		fake_now = t;
+	}
+	sct_dmr_get_stats(&st);
+	*shorts = st.vf_tx_short - st0.vf_tx_short;
+	if (frame < 72 || bad != 0)
+		printf("# vf_codec_over(%d, %d, %d): %d frames, %d out of place\n", ahead, gap_at, gap, frame, bad);
+	CHECK(frame >= 72);
+	m->tx_abort();
+	m->voice_frames(HAL_VF_OFF);
+	m->stop();
+	return bad;
+}
+
+static void test_dmr_voice_codec_places(void)
+{
+	uint32_t shorts;
+
+	CHECK(vf_codec_over(HAL_VF_TX_AHEAD, 0, 0, &shorts) == 0 && shorts == 0);	// as the radio core queues
+	CHECK(vf_codec_over(2, 0, 0, &shorts) == 0 && shorts != 0);		// too few: silence, the rest in place
+	CHECK(vf_codec_over(3, 10, 3, &shorts) == 0 && shorts != 0);	// a stack held up
+}
+
 static uint32_t t_edges = 0xFFFFFFF0u;	// any start: the engine takes differences (and this one wraps)
 
 static uint32_t d_burst_edges(void)
@@ -6636,6 +6702,7 @@ int main(void)
 	test_dmr_voice_frames();
 	test_dmr_voice_frames_pi();
 	test_dmr_voice_codec();
+	test_dmr_voice_codec_places();
 	test_dmr_tx_early_end();
 	test_dmr_tx_first();
 	test_dmr_tx_fields();

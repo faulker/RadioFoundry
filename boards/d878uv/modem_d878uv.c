@@ -171,6 +171,10 @@ static const sct_dmr_port_t port = {
 	.rx_ready = D878UV_CR_READY,
 	.rx_settle_ms = 14,
 	.burst_edges = d878uv_burst_edges,
+	// Measured off air (docs/testing/d878uv-bringup.md): at 30 and 40 ms every frame in place after the chip's seven, at 20
+	// and less the voice came out of order for the whole over, at 50 and more one frame could be lost
+	.vf_prime_ms = 35,
+	.vf_skip = 7,
 	.tx_fields = port_tx_fields,
 #if D878UV_BENCH_STEPS
 	.codec_tx = bench_codec,
