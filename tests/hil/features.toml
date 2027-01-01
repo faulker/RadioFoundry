@@ -268,6 +268,11 @@ spec = "docs/spec/radio-features.md"
 source = ["core/radio/bandscope.c", "core/radio/bandscope.h", "core/ui/ui_bandscope.c"]
 planned_tests = ["tests/hil/test_bandscope.py::test_bandscope_shows_a_carrier"]
 
+[feature.tool_help]
+switch = "TOOL_HELP"
+spec = "docs/spec/ui.md"
+source = ["core/ui/ui_menus.c"]
+
 [feature.dual_watch]
 switch = "DUAL_WATCH"
 spec = "docs/spec/radio-features.md"

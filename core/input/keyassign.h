@@ -37,7 +37,7 @@ typedef enum {
 	KEYFN_HOME_ZONE,	// back to the home zone (Settings > Keys > Home zone)
 	KEYFN_COPY_VFO,		// copy the channel to the VFO and open it (CONFIG_VFO)
 	KEYFN_DUAL_WATCH,	// dual watch on / off (CONFIG_DUAL_WATCH)
-	KEYFN_AB,		// dual watch: the other channel, A / B (starts dual watch when it is off)
+	KEYFN_AB,		// the other channel, A / B: dual watch's, or with the watch off to it and back
 	KEYFN_VFO_TOGGLE,	// between the channel and the VFO, as a VFO/MR key (CONFIG_VFO)
 	KEYFN_TONE_BURST,	// FM repeater access, raw edges (press only)
 	KEYFN_TALK_LABEL,	// Home's talk line: the talkgroup's name or its number first (CONFIG_DMR)
@@ -45,6 +45,13 @@ typedef enum {
 	KEYFN_MONITOR_TOGGLE,	// latch the monitor on / off, as quick tile 5 does (FM: the squelch held open; DMR: digital monitor)
 	KEYFN_SPLIT,		// a duplex channel's repeat, talkaround, reverse in turn, for now (radio-features.md 6.3)
 	KEYFN_YSF_ROOMS,	// the Rooms page (CONFIG_YSF; on a YSF channel)
+	KEYFN_APRS_SEND,	// send our position over APRS now, as Tools > APRS > Send position (CONFIG_APRS)
+	KEYFN_GPS,		// the GPS on / off, kept as the setting is (CONFIG_GPS)
+	KEYFN_BLUETOOTH,	// Bluetooth on / off, kept as the setting is (CONFIG_BT)
+	KEYFN_TOOLS,		// the Tools list
+	// Each tool, in the order of ACT_TOOL_*
+	KEYFN_TOOL_SCAN, KEYFN_TOOL_POSITION, KEYFN_TOOL_ROAMING, KEYFN_TOOL_DIAG, KEYFN_TOOL_APRS, KEYFN_TOOL_SATELLITE,
+	KEYFN_TOOL_BANDSCOPE, KEYFN_TOOL_NEARBY, KEYFN_TOOL_HELP,
 	KEYFN_COUNT
 } keyfn_t;
 

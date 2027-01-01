@@ -155,12 +155,24 @@ static void test_toggles(void)
 		{ KEYFN_VFO_TOGGLE, 17, ACT_VFO_TOGGLE }, { KEYFN_TALK_LABEL, 19, ACT_TALK_LABEL },
 		{ KEYFN_SCAN_SKIP, 20, ACT_SCAN_SKIP }, { KEYFN_MONITOR_TOGGLE, 21, ACT_MONITOR_TOGGLE },
 		{ KEYFN_SPLIT, 22, ACT_SPLIT },
+		{ KEYFN_TOOLS, 27, ACT_TOOLS }, { KEYFN_TOOL_SCAN, 28, ACT_TOOL_SCAN },
 	};
 	// Stored in the codeplug's slots: append only, so every value that shipped keeps its number
 	CHECK(KEYFN_DEFAULT == 0 && KEYFN_NONE == 1 && KEYFN_MONITOR == 2 && KEYFN_TALK_TARGET == 3 &&
 	      KEYFN_POWER == 4 && KEYFN_ZONE_UP == 5 && KEYFN_ZONE_DOWN == 6 && KEYFN_SCAN == 7 && KEYFN_EMERGENCY == 8);
 	CHECK(KEYFN_HEAR_ALL == 9 && KEYFN_MONITOR_LATCH == 10 && KEYFN_SCAN_SKIP == 20 && KEYFN_MONITOR_TOGGLE == 21 &&
-	      KEYFN_SPLIT == 22 && KEYFN_YSF_ROOMS == 23 && KEYFN_COUNT == 24);
+	      KEYFN_SPLIT == 22 && KEYFN_YSF_ROOMS == 23);
+	CHECK(KEYFN_APRS_SEND == 24 && KEYFN_GPS == 25 && KEYFN_BLUETOOTH == 26 && KEYFN_TOOLS == 27 && KEYFN_TOOL_SCAN == 28 &&
+	      KEYFN_TOOL_POSITION == 29 && KEYFN_TOOL_ROAMING == 30 && KEYFN_TOOL_DIAG == 31 && KEYFN_TOOL_APRS == 32 &&
+	      KEYFN_TOOL_SATELLITE == 33 && KEYFN_TOOL_BANDSCOPE == 34 && KEYFN_TOOL_NEARBY == 35 && KEYFN_TOOL_HELP == 36 &&
+	      KEYFN_COUNT == 37);
+	// The tools' actions are in the same order, which ui_tool_key counts on
+	CHECK(keyassign_action(KEYFN_TOOL_HELP) - keyassign_action(KEYFN_TOOLS) == KEYFN_TOOL_HELP - KEYFN_TOOLS);
+	// One this build lacks can't be set, and a stored one reads as Default
+	CHECK(keyassign_allowed(KEYFN_APRS_SEND, false) == (CONFIG_APRS != 0) && keyassign_allowed(KEYFN_GPS, true) == (CONFIG_GPS != 0) &&
+	      keyassign_allowed(KEYFN_BLUETOOTH, false) == (CONFIG_BT != 0) &&
+	      keyassign_allowed(KEYFN_TOOL_BANDSCOPE, true) == (CONFIG_BANDSCOPE != 0) &&
+	      keyassign_allowed(KEYFN_TOOL_HELP, false) == (CONFIG_TOOL_HELP != 0));
 	for (unsigned i = 0; i < sizeof t / sizeof t[0]; i++) {
 		uint16_t s[KEYASSIGN_SLOTS] = { 0 };
 		CHECK(t[i].fn == t[i].value);

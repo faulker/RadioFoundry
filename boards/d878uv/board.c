@@ -38,7 +38,7 @@ static const char *const power_names[] = { "Low", "Mid", "High", "Turbo" };
 static const keymap_entry_t keymap[] = {
 	{ KEY_P1, ACT_QUICK, ACT_ZONE_UP, false, false, 0 },
 	{ KEY_P2, ACT_CONTEXT, ACT_CONTEXT, false, false, 0 },
-	{ KEY_MENU, ACT_SELECT, ACT_QUICK, false, false, 0 },
+	{ KEY_MENU, ACT_SELECT, ACT_SELECT, false, false, 0 },	// held: held OK, the save (held * is the key lock)
 	{ KEY_EXIT, ACT_BACK, ACT_BACK, false, false, 0 },
 	{ KEY_UP, ACT_NAV_UP, ACT_NAV_UP, false, true, 0 },
 	{ KEY_DOWN, ACT_NAV_DOWN, ACT_NAV_DOWN, false, true, 0 },

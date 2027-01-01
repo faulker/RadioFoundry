@@ -819,8 +819,18 @@ static const flow_t flows[] = {
 	{ "11 dual watch: Copy to VFO", "quick 7 ctx 3 5 ok", "quick 4 wait:1000", "dual=1 sel=A avfo=1 bpos=5", 2, false },
 	{ "11 dual watch: Copy to VFO, B the VFO", "quick 7 ctx 1 vfokey ctx 1", "quick 4 wait:1000",
 	  "dual=1 sel=A avfo=1 apos=2 bvfo=1 bpos=1", 2, false },
-	// The A/B key only switches; off, it says how to start
-	{ "11 dual watch: A/B with the watch off", "", "abkey", "dual=0 pos=3 toast=Turn_on_dual_watch_first", 1, false },
+	// The A/B key with the watch off: to the other channel and back, staying on one channel
+	{ "11 A/B with the watch off: the next channel without a last B", "", "abkey", "dual=0 pos=4", 1, false },
+	{ "11 A/B with the watch off: and back", "abkey", "abkey", "dual=0 pos=3", 1, false },
+	{ "11 A/B with the watch off: the last B", "quick 7 ctx 3 5 ok dualkey", "abkey", "dual=0 pos=5", 1, false },
+	{ "11 A/B with the watch off: back from the last B", "quick 7 ctx 3 5 ok dualkey abkey", "abkey", "dual=0 pos=3", 1, false },
+	{ "11 A/B with the watch off: after another channel, that one", "abkey up", "abkey abkey", "dual=0 pos=5", 2, false },
+	{ "11 A/B with the watch off: across zones", "abkey zone+", "abkey", "dual=0 zone=0 pos=3", 1, false },
+	{ "11 A/B with the watch off: to the VFO's channel and back", "vfokey abkey", "abkey", "dual=0 vfo=1", 1, false },
+	{ "11 A/B with the watch off: dual watch then has the pair", "quick 7 ctx 3 5 ok dualkey abkey", "dualkey", "dual=1 sel=A apos=5 bpos=3", 1, false },
+	// Side keys: the GPS, Send APRS
+	{ "4 a side key turns the GPS on or off", "gps:fix", "gpskey", "screen=home toast=GPS_o", 1, false },
+	{ "4 a side key sends APRS", "", "aprskey", "screen=home toast=Sending_position", 1, false },
 	// The zone keys move the selected channel to another zone; the watch goes on
 	{ "11 dual watch: next zone moves A", "quick 7 ctx 3 5 ok", "zone+", "dual=1 sel=A azone=1 apos=1 bzone=0 bpos=5 toast=A_zone:_Simplex", 1, false },
 	{ "11 dual watch: previous zone moves B", "quick 7 ctx 3 5 ok ctx 1", "zone-", "dual=1 sel=B bzone=2 bpos=1 azone=0 apos=3", 1, false },
@@ -900,6 +910,8 @@ static const flow_t flows[] = {
 	// simplex; on channel 3 the own ID is row 12 and the TX time-out row 17
 	{ "E new RX keeps the repeater offset", "ok 5 up up ok down down down", "ok 1 4 7 0 0 ok",
 	  "shows=147.000 shows=146.4 shows=600_kHz", 7, false },
+	{ "E held OK on a typed RX takes it and saves", "ok 5 up up ok down down down", "ok 1 4 7 0 0 long:ok", "writes=1 toast=Saved", 7, true },
+	{ "E held OK on a refused RX saves nothing", "ok 5 up up ok down down down", "ok 1 4 long:ok", "toast=Type_at_least screen=channel", 4, false },
 	{ "E new RX in another band: simplex", "ok 5 up up ok down down down", "ok 4 4 6 0 0 0 ok",
 	  "shows=446.000 hides=445.4 hides=-600", 8, false },
 	{ "E new RX: an offset off the bands makes it simplex", "ok 5 up up ok down down down", "ok 1 3 6 0 0 ok",
@@ -1686,18 +1698,29 @@ static const flow_t flows[] = {
 
 #if CONFIG_BANDSCOPE
 static const flow_t bandscope_flows[] = {
-	{ "bandscope: in Tools, the channel in the middle", "", "ok 6 up ok",
-	  "screen=bandscope shows=-62_dBm shows=1000_kHz", 7, false },
+	{ "bandscope: in Tools, the channel in the middle", "", "ok 6 up up ok",
+	  "screen=bandscope shows=-62_dBm shows=1000_kHz", 8, false },
 	{ "bandscope: 0 in Tools opens it", "", "ok 6 0", "screen=bandscope", 3, false },
-	{ "bandscope: 8 zooms out and 2 back in", "ok 6 up ok 8", "2", "screen=bandscope shows=1000_kHz", 1, false },
-	{ "bandscope: 0 listens", "ok 6 up ok", "0", "screen=bandscope shows=Listening", 1, false },
-	{ "bandscope: a new sweep ends listening", "ok 6 up ok 0", "6", "screen=bandscope hides=Listening", 1, false },
-	{ "bandscope: a digit doesn't open Find", "ok 6 up ok", "3", "screen=bandscope", 1, false },
-	{ "bandscope: # types a range", "ok 6 up ok ctx", "4 3 0 0 0 0 4 4 0 0 0 0", "screen=bandscope shows=10000_kHz shows=435", 12, false },
-	{ "bandscope: Back takes a digit back", "ok 6 up ok ctx 4 3 5", "back", "screen=bandscope shows=43----", 1, false },
-	{ "bandscope: Back ends an empty entry", "ok 6 up ok ctx", "back", "screen=bandscope shows=-62_dBm", 1, false },
-	{ "bandscope: a stop below the start is refused", "ok 6 up ok ctx 4 4 0 0 0 0", "4 3 0 0 0 0", "screen=bandscope toast=The_stop_must", 6, false },
-	{ "bandscope: Back leaves it", "ok 6 up ok", "back", "screen=tools", 1, false },
+	{ "bandscope: 8 zooms out and 2 back in", "ok 6 0 8", "2", "screen=bandscope shows=1000_kHz", 1, false },
+	{ "bandscope: 0 listens", "ok 6 0", "0", "screen=bandscope shows=Listening", 1, false },
+	{ "bandscope: a new sweep ends listening", "ok 6 0 0", "6", "screen=bandscope hides=Listening", 1, false },
+	{ "bandscope: a digit doesn't open Find", "ok 6 0", "3", "screen=bandscope", 1, false },
+	{ "bandscope: # types a range", "ok 6 0 ctx", "4 3 0 0 0 0 4 4 0 0 0 0", "screen=bandscope shows=10000_kHz shows=435", 12, false },
+	{ "bandscope: Back takes a digit back", "ok 6 0 ctx 4 3 5", "back", "screen=bandscope shows=43----", 1, false },
+	{ "bandscope: Back ends an empty entry", "ok 6 0 ctx", "back", "screen=bandscope shows=-62_dBm", 1, false },
+	{ "bandscope: a stop below the start is refused", "ok 6 0 ctx 4 4 0 0 0 0", "4 3 0 0 0 0", "screen=bandscope toast=The_stop_must", 6, false },
+	{ "bandscope: Back leaves it", "ok 6 0", "back", "screen=tools", 1, false },
+	{ "bandscope: 1 lists the loud signals, the strongest first", "ok 6 0", "1", "screen=bandscope shows=Loud_signals shows=-62_dBm shows=-88_dBm", 1, false },
+	{ "bandscope: 0 in the list listens", "ok 6 0 1 down", "0", "screen=bandscope shows=Loud_signals shows=Listening", 1, false },
+	{ "bandscope: Back in the list shows the bars, on the signal", "ok 6 0 1 down", "back", "screen=bandscope hides=Loud_signals shows=-88_dBm", 1, false },
+	{ "bandscope: OK in the list puts the VFO there", "ok 6 0 1", "ok", "screen=home vfo=1", 1, false },
+	{ "tool help: the last tool, a page for each", "", "ok 6 up ok", "screen=tool-help shows=Scan", 4, false },
+	{ "tool help: a page says what it does, needs and how", "ok 6 up ok", "1", "screen=tool-help-page shows=Does: shows=Listens", 1, false },
+	{ "tool help: Back to the list", "ok 6 up ok 1", "back", "screen=tool-help", 1, false },
+	{ "tool key: the bandscope from Home", "", "scopetool", "screen=bandscope", 1, false },
+	{ "tool key: from a menu, and Back goes Home", "ok 6 helptool", "back", "screen=home", 1, false },
+	{ "tool key: the Tools list", "", "toolskey", "screen=tools", 1, false },
+	{ "tool key: every tool opens", "scantool postool roamtool diagtool aprstool", "sattool", "screen=satellite-passes", 1, false },
 #if CONFIG_APRS_RADAR
 	{ "radar: 0 in Stations heard", "aprs:many ok 6 8 up up up ok", "0", "screen=aprs-radar shows=100_km shows=Q4WABC-15 shows=14.5_km shows=+1", 1, false },
 	{ "radar: down takes the next with a position", "aprs:many ok 6 8 up up up ok 0", "down", "screen=aprs-radar shows=Q0TST-7 shows=3.2_km", 1, false },
@@ -1750,7 +1773,7 @@ static const flow_t bandscope_flows[] = {
 	{ "nearby scan: starts from Tools, on Home", "nearby:0", "ok 6 1 down ok", "screen=home scanning=1", 6, false },
 	{ "nearby scan: a zone key goes back to the zone", "nearby:0 ok 6 1 down ok", "zone+", "zone=0 toast=Zone:_", 1, false },
 #endif
-	{ "bandscope: OK puts the VFO on the cursor", "ok 6 up ok", "ok", "screen=home vfo=1", 1, false },
+	{ "bandscope: OK puts the VFO on the cursor", "ok 6 0", "ok", "screen=home vfo=1", 1, false },
 };
 #endif
 
@@ -1803,12 +1826,20 @@ static const flow_t flows_mono[] = {
 };
 
 // DM-1701 key map only: the top side key, long waits
+// The functions after Rooms in the side key lists: Send APRS, GPS, Tools, then the tools this build has
+#if CONFIG_TOOL_HELP
+#define TOOL_KEY_OKS	" ok ok ok ok ok ok ok ok ok ok ok ok ok"
+#elif CONFIG_GPS
+#define TOOL_KEY_OKS	" ok ok ok ok ok ok ok ok ok"
+#else
+#define TOOL_KEY_OKS	" ok ok ok ok ok ok ok"
+#endif
 static const flow_t flows_k[] = {
 	LONG_MESSAGE_FLOWS
 	// Dual watch on the side keys: SK2 is A/B pressed, Dual watch held; P1 / P2 (zones) and the knob act on the
 	// selected channel
 	{ "11 dual watch: SK2 pressed is A/B", "quick 7 ctx 3 5 ok", "sk2", "dual=1 sel=B", 1, false },
-		{ "11 dual watch: SK2 pressed with the watch off", "", "sk2", "dual=0 toast=Turn_on_dual_watch_first", 1, false },
+		{ "11 dual watch: SK2 pressed with the watch off", "", "sk2", "dual=0 pos=4", 1, false },
 		{ "11 dual watch: SK2 held starts it", "quick 7 ctx 3 5 ok back back", "long:sk2", "dual=1 sel=A bpos=5", 1, false },
 		{ "11 dual watch: SK2 held stops it", "quick 7 ctx 3 5 ok", "long:sk2", "dual=0", 1, false },
 		{ "11 dual watch: P2 moves the selected", "quick 7 ctx 3 5 ok", "user4", "dual=1 azone=1", 1, false },
@@ -1863,10 +1894,10 @@ static const flow_t flows_k[] = {
 	// (Rooms is the last function in a build with YSF)
 	{ "K top key hold: Rooms last", "ok 7 8 up ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok", "ok", "set47=23 shows=Rooms",
 	  1, false },
-	{ "K top key hold wraps to default", "ok 7 8 up ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok", "ok", "set47=0", 1,
+	{ "K top key hold wraps to default", "ok 7 8 up ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok" TOOL_KEY_OKS, "ok", "set47=0", 1,
 	  false },
 #else
-	{ "K top key hold wraps to default", "ok 7 8 up ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok", "ok", "set47=0", 1,
+	{ "K top key hold wraps to default", "ok 7 8 up ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok" TOOL_KEY_OKS, "ok", "set47=0", 1,
 	  false },
 #endif
 	{ "K top key hold: TG name / number after call back", "ok 7 8 up ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok", "ok",

@@ -63,6 +63,9 @@ typedef enum {
 #if CONFIG_BANDSCOPE
 	SCR_BANDSCOPE,			// Tools > Bandscope (ui_bandscope.c)
 #endif
+#if CONFIG_TOOL_HELP
+	SCR_TOOL_HELP, SCR_TOOL_HELP_PAGE,	// Tools > Help: the tools; what one does (arg: the tool)
+#endif
 #if CONFIG_BENCH_DIAG && CONFIG_P25 && CONFIG_UI_SETTINGS
 	SCR_P25_TEST,
 #endif
@@ -192,6 +195,8 @@ void ui_focus_changed(void);
 // Open the actions for a target (SCR_ACTIONS)
 void ui_open_actions(const ui_target_t *t);
 void ui_aprs_compose(const char *call);
+void ui_aprs_send(void);			// our position now, with a toast that says so or why not
+void ui_tool_key(uint8_t action);		// a side key set to a tool: ACT_TOOLS .. ACT_TOOL_HELP
 #if CONFIG_APRS_RADAR
 extern char ui_aprs_station_call[];	// ui_aprs.c: the station open or picked (AX25_CALL_LEN + 4 bytes)
 #define UI_APRS_CALL_SIZE	(AX25_CALL_LEN + 4u)
@@ -222,7 +227,7 @@ void ui_dual_reset(void);			// at ui_app_init
 bool ui_dual_start(const ui_dual_ref_t *b);	// A = the channel on view, B = b; false with a toast when it can't
 void ui_dual_stop(void);			// off, staying on the selected channel
 void ui_dual_select(uint8_t pane);		// PTT and the keys on pane 0 (A) or 1 (B)
-void ui_dual_ab_key(void);			// the A/B key: the other channel (a toast when the watch is off)
+void ui_dual_ab_key(void);			// the A/B key: the other channel (the watch off: to it and back)
 bool ui_dual_zone_step(int dir);		// the zone keys: the selected channel's zone (false: the watch is off)
 bool ui_dual_zone_home(void);			// the Home zone key: the selected channel to the first zone (same)
 bool ui_dual_zone_pick(uint16_t zi);		// Zones list, Find: the selected channel to zone zi, then Home (same)

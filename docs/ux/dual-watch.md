@@ -36,7 +36,7 @@ or the VFO: dual watch is two frequencies, not the two timeslots of one DMR freq
 |---|---|
 | **\***, **7** (Quick tile **Dual watch**) | On with the last B (2 presses), or with the default B (section 1) the first time and when the last B can't be watched; off while it runs. The tile says On or Off |
 | Hold **SK2** (every radio with an SK2; the DB25-D PRO's tone key) | The same: on with the last B / off |
-| **A/B** key (DM-1801 Pro's A/B key and the DM-1701's SK2 on a press; a side key function elsewhere) | On: selects the other channel. Off: "Turn on dual watch first" ("Dual watch is off" where that doesn't fit); it never starts it |
+| **A/B** key (DM-1801 Pro's A/B key and the DM-1701's SK2 on a press; a side key function elsewhere) | On: selects the other channel. Off: to the other channel of the pair (the last B, else the one dual watch would start with) and back, on one channel. The one left becomes the last B, so dual watch started later has the same two. It never starts the watch |
 | **Dual watch** key (DM-1801 Pro's A/B key held; a side key function elsewhere) | On (last B, or the default B) / off |
 | **Back** twice on Home (within 2 s) | Off, staying on the selected channel. Back first clears what it clears on the normal Home (VFO entry, a banner, the reply target, hear all, changes for now); then the first press says "Press Back again to stop dual watch" |
 | Tools › Scan, the **Scan** key function | A zone scan (the band in the VFO) in its place: dual watch stops on the selected channel, then the scan starts |

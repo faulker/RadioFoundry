@@ -23,13 +23,19 @@ typedef enum {
 	ACT_VOLUME,		// radios without a volume knob (hal_power_t.volume() = -1): opens the volume editor
 	ACT_VFO_TOGGLE,		// between the channel and the VFO: a VFO/MR key, or a side key set to VFO/Channel
 	ACT_DUAL_WATCH,		// dual watch on / off (docs/ux/dual-watch.md)
-	ACT_AB,			// dual watch: the other channel (A / B); starts dual watch when it is off
+	ACT_AB,			// the other channel (A / B): dual watch's, or with the watch off to it and back
 	ACT_TONE_BURST,		// FM repeater access: raw down / up edges
 	ACT_TALK_LABEL,		// Home's talk line: the talkgroup's name or its number first (a side key function)
 	ACT_SCAN_SKIP,		// skip the channel that stopped the scan, until the scan stops (a side key function)
 	ACT_MONITOR_TOGGLE,	// latch the monitor on / off, as quick tile 5 does (a side key function)
 	ACT_SPLIT,		// repeat, talkaround, reverse in turn on a duplex channel (a side key function)
 	ACT_YSF_ROOMS,		// the Rooms page (a side key function, on a YSF channel)
+	ACT_APRS_SEND,		// send our position over APRS now (a side key function, as all from here to ACT_TOOL_HELP)
+	ACT_GPS,		// the GPS on / off
+	ACT_BLUETOOTH,		// Bluetooth on / off
+	ACT_TOOLS,		// the Tools list, then each tool (KEYFN_TOOL_* and ui_menus.c's ui_tool_key are in this order)
+	ACT_TOOL_SCAN, ACT_TOOL_POSITION, ACT_TOOL_ROAMING, ACT_TOOL_DIAG, ACT_TOOL_APRS, ACT_TOOL_SATELLITE,
+	ACT_TOOL_BANDSCOPE, ACT_TOOL_NEARBY, ACT_TOOL_HELP,
 	// A home key with a function set (board.home_keys, keyassign.h): the UI turns it into that function on Home and
 	// back into the key's own action elsewhere. The gesture says press or long press
 	ACT_HOME_KEY_1, ACT_HOME_KEY_2, ACT_HOME_KEY_3, ACT_HOME_KEY_4,

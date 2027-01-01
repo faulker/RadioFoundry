@@ -53,4 +53,20 @@ void bandscope_begin(uint32_t center_hz, uint32_t width_hz, uint32_t now_ms);
 // The reading at the current point (dbm: BANDSCOPE_LEVEL_0 or less when there is none), and on to the next point
 void bandscope_put(int dbm, uint32_t now_ms);
 
+// The loud signals the sweeps found, strongest first: a bar BANDSCOPE_LOUD_OVER dB over the noise (the middle bar when
+// they are sorted by level) and no weaker than the bars beside it. One that ends stays, with now false; a full list
+// gives up its weakest. The UI task's own: it takes the bars in after each sweep
+#define BANDSCOPE_LOUD_MAX	8u
+#define BANDSCOPE_LOUD_OVER	10u
+typedef struct {
+	uint32_t hz;
+	uint8_t level;		// the strongest seen, as bandscope_t's
+	bool now;		// in the last sweep
+} bandscope_loud_t;
+typedef struct {
+	bandscope_loud_t row[BANDSCOPE_LOUD_MAX];
+	uint8_t count;
+} bandscope_loud_list_t;
+void bandscope_loud_add(bandscope_loud_list_t *l);
+
 #endif

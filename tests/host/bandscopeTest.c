@@ -49,6 +49,38 @@ int main(void)
 	CHECK(bandscope_width(1) == 5000 && bandscope_width(5001) == 12500 && bandscope_width(12501) == 25000);
 	CHECK(bandscope_width(125000) == 125000 && bandscope_width(125001) == 150000);
 	CHECK(bandscope_width(4000000000u) == BANDSCOPE_WIDTH_MAX && bandscope_points(BANDSCOPE_WIDTH_MAX) == 255);
+	// The loud signals: a bar's shoulders and the noise aren't any, the strongest is first, and one that ends stays
+	static bandscope_loud_list_t loud;
+	bandscope_begin(446000000, 12500, 0);
+	bandscope_loud_add(&loud);
+	CHECK(loud.count == 0);			// nothing read yet
+	for (uint8_t i = 0; i < BANDSCOPE_BINS; i++) {
+		bandscope.level[i] = (uint8_t)(28 + i % 4);
+	}
+	bandscope_loud_add(&loud);
+	CHECK(loud.count == 0);
+	bandscope.level[9] = 60, bandscope.level[10] = 80, bandscope.level[11] = 62;
+	bandscope.level[40] = 100;
+	bandscope_loud_add(&loud);
+	CHECK(loud.count == 2 && loud.row[0].hz == 446000000 && loud.row[0].level == 100 && loud.row[0].now);
+	CHECK(loud.row[1].hz == bandscope_hz(10, 0) && loud.row[1].level == 80);
+	bandscope.level[40] = 30;
+	bandscope.level[10] = 70;		// weaker now: the strongest seen is kept
+	bandscope_loud_add(&loud);
+	CHECK(loud.count == 2 && !loud.row[0].now && loud.row[1].now && loud.row[1].level == 80);
+	bandscope.level[10] = 110;
+	bandscope_loud_add(&loud);
+	CHECK(loud.count == 2 && loud.row[0].hz == bandscope_hz(10, 0) && loud.row[0].level == 110);
+	// Two beside a bar between them stay two, and a full list gives up its weakest
+	for (uint8_t i = 0; i < BANDSCOPE_LOUD_MAX; i++) {
+		bandscope.level[42 + 2 * i] = (uint8_t)(50 + i);
+	}
+	bandscope_loud_add(&loud);
+	CHECK(loud.count == BANDSCOPE_LOUD_MAX && loud.row[0].level == 110 && loud.row[1].level == 100);
+	CHECK(loud.row[BANDSCOPE_LOUD_MAX - 1].level == 52);
+	for (uint8_t i = 1; i < loud.count; i++) {
+		CHECK(loud.row[i].level <= loud.row[i - 1].level);
+	}
 	printf("bandscope: %d checks, %d failures\n", checks, failures);
 	return failures != 0;
 }

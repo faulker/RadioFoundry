@@ -190,6 +190,8 @@ second one has its channel: the dual watch screens then show a call on each pane
 
 Tools > Bandscope (0, unless Rooms is built or a received zone waits, which take it) shows the band around the channel's receive frequency as 80 bars. The switch is off unless a board turns it on, as each board needs its settle time checked.
 
+Key 1 lists the loud signals (`bandscope_loud_add`, after each sweep): a bar at least `BANDSCOPE_LOUD_OVER` (10 dB) over the noise, which is the middle bar by level, and no weaker than the bars beside it. The list holds the 8 strongest since the scope opened, strongest first; one not in the last sweep is dim. OK puts the VFO on the row, 0 listens to it, 1 or Back shows the bars again with the cursor on it.
+
 There is one receiver, so the scope retunes it: the radio task (`radio_sm.c` `scope_tick`) reads the signal level `BANDSCOPE_SETTLE_MS` after each retune (`BANDSCOPE_SETTLE_WIDE_MS` for bars over 12.5 kHz, read with the 25 kHz bandwidth), then moves on. While the scope is open the radio doesn't receive its channel. Opening it stops a scan, ends the reception and lets go of the DMR modem or air mode. Closing it tunes the channel again. It doesn't open while the radio transmits or in hotspot mode.
 
 | Bar | Shown | Readings a bar |

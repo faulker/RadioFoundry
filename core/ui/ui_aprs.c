@@ -324,6 +324,19 @@ static void aprs_item(uint16_t i, ui_item_t *it)
 	}
 }
 
+void ui_aprs_send(void)
+{
+	aprs_view_t v;
+	if (!ui_svc_aprs_view(&v)) {
+		ui_toast(TR(WHY_APRS_NOT_IN_BUILD, "APRS: not in this build"));
+	} else if (ui_svc_aprs_send_now()) {
+		ui_toast(TR(APRS_TOAST_SENDING_POSITION, "Sending position"));
+	} else {
+		ui_toast(v.block == APRS_NO_CALL ? TR(APRS_TOAST_SET_CALLSIGN_FIRST, "Set your callsign first") :
+			TR(APRS_TOAST_CANT_SEND_NOW, "Can't send now"));
+	}
+}
+
 static void aprs_select(uint16_t i, bool hold)
 {
 	aprs_view_t v;
@@ -335,13 +348,7 @@ static void aprs_select(uint16_t i, bool hold)
 	ui_svc_aprs_cfg(&c);
 	switch (i < N_ROWS ? rows[i] : AP_COUNT) {
 	case AP_SEND:
-		if (ui_svc_aprs_send_now()) {
-			ui_toast(TR(APRS_TOAST_SENDING_POSITION, "Sending position"));
-		} else {
-			ui_toast(v.block == APRS_NO_CALL ?
-				TR(APRS_TOAST_SET_CALLSIGN_FIRST, "Set your callsign first") :
-				TR(APRS_TOAST_CANT_SEND_NOW, "Can't send now"));
-		}
+		ui_aprs_send();
 		return;
 	case AP_AUTO:
 		c.tx_on = !c.tx_on;

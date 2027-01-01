@@ -2363,6 +2363,17 @@ static void call_back_key(void)
 	ui_toast(TR(EMPTY_NO_CALLS_HEARD, "No calls heard yet"));
 }
 
+// Turn an on / off setting over, kept and in force at once. What it is now
+static bool setting_toggle(uint8_t id)
+{
+	const bool was = ui_svc_setting_get(id) != 0;
+	if (!ui_svc_setting_set(id, !was))
+		return was;
+	ui_svc_apply(id, !was);
+	ui_apply_setting(id, !was);
+	return !was;
+}
+
 void ui_app_key(const input_event_t *ev)
 {
 #if CONFIG_DUAL_WATCH
@@ -2539,6 +2550,25 @@ void ui_app_key(const input_event_t *ev)
 #endif
 		case ACT_CALL_BACK:
 			call_back_key();
+			return;
+		case ACT_APRS_SEND:
+			ui_aprs_send();
+			return;
+		case ACT_GPS:
+			if (!board_has_gps())
+				ui_toast(TR(SET_WHY_NO_GPS_ON_RADIO, "No GPS on this radio"));
+			else
+				ui_toast(setting_toggle(UI_SET_GPS) ? TR(HOME_TOAST_GPS_ON, "GPS on") : TR(HOME_TOAST_GPS_OFF, "GPS off"));
+			return;
+#if CONFIG_BT
+		case ACT_BLUETOOTH:
+			ui_toast(setting_toggle(UI_SET_BLUETOOTH) ? TR(HOME_TOAST_BLUETOOTH_ON, "Bluetooth on") :
+				TR(HOME_TOAST_BLUETOOTH_OFF, "Bluetooth off"));
+			return;
+#endif
+		case ACT_TOOLS: case ACT_TOOL_SCAN: case ACT_TOOL_POSITION: case ACT_TOOL_ROAMING: case ACT_TOOL_DIAG:
+		case ACT_TOOL_APRS: case ACT_TOOL_SATELLITE: case ACT_TOOL_BANDSCOPE: case ACT_TOOL_NEARBY: case ACT_TOOL_HELP:
+			ui_tool_key(ev->action);
 			return;
 #if CONFIG_YSF
 		case ACT_YSF_ROOMS:

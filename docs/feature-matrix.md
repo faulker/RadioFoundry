@@ -380,6 +380,7 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | Key assignment (Settings > Keys, codeplug) | `KEY_ASSIGN` | 2,468 | 2,224 | Up to 9 keys |
 | Scan, band scan, dual watch, nuisance delete | `SCAN` | 25,640 | 24,204 |  |
 | Bandscope: the band around the channel as signal bars (Tools > Bandscope) | `BANDSCOPE` | — | — | Off by default, because each radio's settle time after a retune has to be checked first. Needs a display ([radio-features.md](spec/radio-features.md) 2.3) |
+| Tools > Help: a page for each tool, what it does, needs and how to use it | `TOOL_HELP` | — | — | Off by default: about 4 KB for each language built. Needs a display ([ui.md](spec/ui.md)) |
 | Nearby scan: scans the channels with a location closest to the radio | `NEARBY` | — | — | Off by default. Needs `SCAN`, `APRS` and a display ([radio-features.md](spec/radio-features.md) 2.4) |
 | Scan lists and the Scan menu: scan, make and edit the codeplug's lists | `SCAN_LISTS` | — | — | Off by default. Needs `SCAN`, `ZONE_EDIT` and a display ([radio-features.md](spec/radio-features.md) 2.5) |
 | Dual watch: A and B in any zone or the VFO, PTT on the selected one, its screens, talk back | `DUAL_WATCH` | 20,876 | 20,640 | Needs `SCAN`. Without it, only the debug link's dual watch (two channels of one zone). |

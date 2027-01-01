@@ -160,6 +160,10 @@
 #ifndef CONFIG_APRS_RADAR
 #define CONFIG_APRS_RADAR		0
 #endif
+// Tools > Help: a page for each tool (core/ui/ui_menus.c)
+#ifndef CONFIG_TOOL_HELP
+#define CONFIG_TOOL_HELP		0
+#endif
 // Tools > Bandscope: the band around the channel as bars (core/radio/bandscope.h)
 #ifndef CONFIG_BANDSCOPE
 #define CONFIG_BANDSCOPE		0

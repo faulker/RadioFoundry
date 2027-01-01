@@ -3853,6 +3853,8 @@ static bool chinfo_key(const input_event_t *ev)
 	}
 	if (ev->action == ACT_SELECT && press) {
 		ced_commit();
+		if (ev->gesture == GESTURE_LONG && ced_edit == CE_NONE)	// still open: the value was refused, and it said why
+			ced_save(false);
 		ui_dirty();
 		return true;
 	}
@@ -4302,6 +4304,8 @@ static bool ct_key(const input_event_t *ev)
 		if (ced_val != 0)
 			ct.id = (uint32_t)ced_val;		// nothing typed (or 0): unchanged
 		ct_edit = CT_NONE;
+		if (ev->gesture == GESTURE_LONG)
+			ct_save();
 		ui_dirty();
 		return true;
 	}
@@ -5728,7 +5732,7 @@ static uint16_t about_max;	// the largest first line (from the last draw)
 // the labels, and 35 for a translation's longer ones). A fixed size cut the last lines off where the lists are long.
 // The support info: the source and image lines and six hardware lines of a label and up to 30 characters
 // (a board with more loses the last license lines, not the support info)
-#define ABOUT_TEXT_MAX (296u + RFOUNDRY_ABOUT_LIST_BYTES + (CONFIG_FONT_AA ? 32u : 0u) + (CONFIG_LANG_ZH ? 48u : 0u) + \
+#define ABOUT_TEXT_MAX (296u + (CONFIG_TOOL_HELP ? 320u : 0u) + RFOUNDRY_ABOUT_LIST_BYTES + (CONFIG_FONT_AA ? 32u : 0u) + (CONFIG_LANG_ZH ? 48u : 0u) + \
 	(CONFIG_SUPPORT_INFO ? 352u : 0u))
 
 #if CONFIG_SUPPORT_INFO
@@ -6656,7 +6660,14 @@ void ui_crash_tick(uint32_t now_ms)
 // Every tool keeps its number on every radio and build, so a key path (OK 6 7: Diagnostics; tests/hil/test_ui.py and the
 // user guide) is the same everywhere. A build without diagnostics skips 7, and one without satellite skips 9.
 enum { T_SCAN, T_POSITION, T_HOTSPOT, T_USB_NET, T_SFR, T_ROAM, T_DIAG, T_APRS, T_SATELLITE, T_ZONE_OFFER, T_ROOMS, T_BANDSCOPE, T_NEARBY,
-       T_COUNT };
+       T_HELP, T_COUNT };
+
+static const tr_id_t tool_names[T_COUNT] = { TRN(WORD_SCAN, "Scan"), TRN(TITLE_POSITION, "Position"), TRN(TITLE_HOTSPOT, "Hotspot"),
+	TRN(TOOLS_ROW_USB_NETWORK, "USB network"), TRN(TOOLS_ROW_SFR, "Single-freq repeater"),
+	TRN(TITLE_ROAMING, "Roaming"), TRN(TITLE_DIAGNOSTICS, "Diagnostics"), TRX(WORD_APRS, "APRS"),
+	TRN(SATELLITE_2, "Satellite"), TRN(TOOLS_ROW_SHARES_RECEIVED, "Zones/Chs Received"),
+	TRN(WX_TITLE, "Rooms"), TRN(TITLE_BANDSCOPE, "Bandscope"),
+	TRN(TOOLS_ROW_NEARBY, "Nearby scan"), TRN(TOOLS_ROW_HELP, "Help") };
 
 // A tool this build doesn't have is left out of the list
 static bool tool_shown(uint16_t i)
@@ -6665,7 +6676,7 @@ static bool tool_shown(uint16_t i)
 	if (i == T_ZONE_OFFER)
 		return offer_waiting();	// 0 on the keypad: only while another radio's zone waits
 #endif
-	return (i != T_POSITION || CONFIG_GPS) && (i != T_DIAG || CONFIG_DIAG) && i != T_ZONE_OFFER &&
+	return (i != T_HELP || CONFIG_TOOL_HELP) && (i != T_POSITION || CONFIG_GPS) && (i != T_DIAG || CONFIG_DIAG) && i != T_ZONE_OFFER &&
 	       (i != T_SATELLITE || CONFIG_SATELLITE_TLE) && (i != T_ROOMS || CONFIG_YSF) &&
 	       (i != T_BANDSCOPE || CONFIG_BANDSCOPE) && (i != T_NEARBY || (CONFIG_NEARBY && !CONFIG_SCAN_LISTS));	// a row of the Scan menu there
 }
@@ -6710,16 +6721,10 @@ static uint16_t tools_row(uint16_t row)
 
 static void tools_item(uint16_t row, ui_item_t *it)
 {
-	static const tr_id_t names[] = { TRN(WORD_SCAN, "Scan"), TRN(TITLE_POSITION, "Position"), TRN(TITLE_HOTSPOT, "Hotspot"),
-					 TRN(TOOLS_ROW_USB_NETWORK, "USB network"), TRN(TOOLS_ROW_SFR, "Single-freq repeater"),
-					 TRN(TITLE_ROAMING, "Roaming"), TRN(TITLE_DIAGNOSTICS, "Diagnostics"), TRX(WORD_APRS, "APRS"),
-					 TRN(SATELLITE_2, "Satellite"), TRN(TOOLS_ROW_SHARES_RECEIVED, "Zones/Chs Received"),
-					 TRN(WX_TITLE, "Rooms"), TRN(TITLE_BANDSCOPE, "Bandscope"),
-					 TRN(TOOLS_ROW_NEARBY, "Nearby scan") };
 	uint16_t i = tools_row(row);
 	if (i >= T_COUNT)
 		return;
-	str_copy(it->label, sizeof it->label, tr(names[i]));
+	str_copy(it->label, sizeof it->label, tr(tool_names[i]));
 	uint16_t num = (uint16_t)(i + 1u);	// the tool's own number, not its row (see the enum)
 #if CONFIG_YSF
 	// Rooms takes the 0 while no zone offer waits for it (the offer is the rarer and the shorter-lived)
@@ -6828,10 +6833,10 @@ static void nearby_go(void)
 }
 #endif
 
-static void tools_select(uint16_t row, bool hold)
+// Open tool t (T_*), or say why not
+static void tool_open(uint16_t t)
 {
-	(void)hold;
-	switch (tools_row(row)) {
+	switch (t) {
 	case T_SCAN:
 		if (!(feats() & UI_FEAT_SCAN)) {
 			ui_toast(TR(WHY_SCAN_NOT_IN_BUILD, "Scan: not in this build"));
@@ -6863,9 +6868,197 @@ static void tools_select(uint16_t row, bool hold)
 #if CONFIG_YSF
 	case T_ROOMS: ui_rooms_open(); break;
 #endif
+#if CONFIG_TOOL_HELP
+	case T_HELP: ui_push(SCR_TOOL_HELP, 0); break;
+#endif
 	default: break;
 	}
 }
+
+static void tools_select(uint16_t row, bool hold)
+{
+	(void)hold;
+	tool_open(tools_row(row));
+}
+
+// A side key set to Tools or to one tool (ACT_TOOLS .. ACT_TOOL_HELP), from any screen: Back then goes Home
+void ui_tool_key(uint8_t action)
+{
+	static const uint8_t tools[] = { T_SCAN, T_POSITION, T_ROAM, T_DIAG, T_APRS, T_SATELLITE, T_BANDSCOPE, T_NEARBY, T_HELP };
+	_Static_assert(sizeof tools == ACT_TOOL_HELP - ACT_TOOLS, "a tool for each ACT_TOOL_*");
+	ui_go_home();
+	if (action == ACT_TOOLS)
+		ui_push(SCR_TOOLS, 0);
+	else
+		tool_open(tools[action - ACT_TOOL_SCAN]);
+}
+
+#if CONFIG_TOOL_HELP
+// Tools > Help (docs/spec/ui.md): the tools this radio has, then a page for each: what it does, what it needs, how to
+// use it. Kept in step with the user guide's chapters
+static uint16_t help_first, help_max;	// the page's first line, and the largest one (from the last draw)
+
+static bool help_shown(uint16_t t)
+{
+	return t == T_NEARBY ? CONFIG_NEARBY : t != T_HELP && t != T_ZONE_OFFER && tool_shown(t) &&
+		(t != T_HOTSPOT || CONFIG_HOTSPOT) && (t != T_USB_NET || USB_NET_UI) && (t != T_SFR || CONFIG_SFR) &&
+		(t != T_ROAM || CONFIG_DMR_ROAMING) && (t != T_APRS || CONFIG_APRS) && (t != T_SCAN || CONFIG_SCAN);
+}
+
+static uint16_t help_row(uint16_t row)
+{
+	for (uint16_t t = 0; t < T_COUNT; t++) {
+		if (help_shown(t) && row-- == 0)
+			return t;
+	}
+	return T_COUNT;
+}
+
+static uint16_t help_count(void)
+{
+	uint16_t n = 0;
+	for (uint16_t t = 0; t < T_COUNT; t++)
+		n += help_shown(t);
+	return n;
+}
+
+static void help_item(uint16_t row, ui_item_t *it)
+{
+	uint16_t t = help_row(row);
+	if (t < T_COUNT)
+		str_copy(it->label, sizeof it->label, tr(tool_names[t]));
+	item_num(it, (uint16_t)(row + 1u));
+}
+
+static void help_select(uint16_t row, bool hold)
+{
+	(void)hold;
+	ui_push(SCR_TOOL_HELP_PAGE, help_row(row));
+}
+
+static const ui_scr_def_t tool_help_screen = {
+	.name = "tool-help", .flags = SF_LIST | SF_NUMBERED | SF_FIELD, .prefix = TRN(TOOLS_ROW_HELP, "Help"),
+	.hint = TRN(HELP_HINT, "OK read  Back"),
+	.count = help_count, .item = help_item, .select = help_select,
+};
+
+// Each tool's page (the English and its translations are one line each: no line breaks in a marked text)
+static const struct { uint8_t tool; tr_id_t does, needs, use; } help_pages[] = {
+#if CONFIG_SCAN_LISTS
+	{ T_SCAN,
+	  TRN(HELP_SCAN_LISTS_DOES, "Listens to many channels in turn and stops where someone talks."),
+	  TRN(HELP_SCAN_LISTS_NEEDS, "A zone with two or more channels, or a scan list."),
+	  TRN(HELP_SCAN_LISTS_USE, "1 scans this zone. The other rows are nearby channels and your lists; New list makes one. 0 stops the scan.") },
+#elif CONFIG_SCAN
+	{ T_SCAN,
+	  TRN(HELP_SCAN_DOES, "Listens to many channels in turn and stops where someone talks."),
+	  TRN(HELP_SCAN_NEEDS, "A zone with two or more channels. In the VFO it scans the band."),
+	  TRN(HELP_SCAN_USE, "OK starts it. Open it again to stop.") },
+#endif
+#if CONFIG_GPS
+	{ T_POSITION,
+	  TRN(HELP_POSITION_DOES, "Shows where you are and how well the GPS hears the satellites."),
+	  TRN(HELP_POSITION_NEEDS, "A radio with GPS, turned on in Settings > Location, and a clear view of the sky."),
+	  TRN(HELP_POSITION_USE, "Wait for a fix. The first one can take a few minutes.") },
+#endif
+#if CONFIG_HOTSPOT
+	{ T_HOTSPOT,
+	  TRN(HELP_HOTSPOT_DOES, "Makes the radio a hotspot that links DMR to the internet through a computer."),
+	  TRN(HELP_HOTSPOT_NEEDS, "A computer on USB with MMDVMHost or Pi-Star."),
+	  TRN(HELP_HOTSPOT_USE, "Start the program on the computer and hotspot mode starts by itself. Stop it here.") },
+#endif
+#if USB_NET_UI
+	{ T_USB_NET,
+	  TRN(HELP_USB_NET_DOES, "Makes USB a network adapter, to send IP data over DMR."),
+	  TRN(HELP_USB_NET_NEEDS, "A USB cable and a computer. Programming over USB is off meanwhile."),
+	  TRN(HELP_USB_NET_USE, "OK switches between network and serial.") },
+#endif
+#if CONFIG_SFR
+	{ T_SFR,
+	  TRN(HELP_SFR_DOES, "Repeats DMR calls on one frequency: in on one time slot, out on the other."),
+	  TRN(HELP_SFR_NEEDS, "A DMR channel with one frequency and an SFR role."),
+	  TRN(HELP_SFR_USE, "Set the role in the Codeplug Editor, or here in the VFO. This page shows what it is doing.") },
+#endif
+#if CONFIG_DMR_ROAMING
+	{ T_ROAM,
+	  TRN(HELP_ROAMING_DOES, "Moves to the DMR repeater it hears best as you travel."),
+	  TRN(HELP_ROAMING_NEEDS, "DMR mode and a zone marked for roaming."),
+	  TRN(HELP_ROAMING_USE, "Open it on that zone to turn roaming on and see the repeaters.") },
+#endif
+#if CONFIG_DIAG
+	{ T_DIAG,
+	  TRN(HELP_DIAG_DOES, "Shows technical readings, to find a fault or report one."),
+	  TRN(HELP_DIAG_NEEDS, "Nothing."),
+	  TRN(HELP_DIAG_USE, "Up and Down change the page.") },
+#endif
+#if CONFIG_APRS
+	{ T_APRS,
+	  TRN(HELP_APRS_DOES, "Sends your position to other stations and shows the ones it hears."),
+	  TRN(HELP_APRS_NEEDS, "Your callsign, and a position from the GPS or a fixed one. Packets go out on FM, or over DMR if your radio is set to."),
+	  TRN(HELP_APRS_USE, "Send position sends one now. Beacons send by themselves. To send one after you talk, turn on APRS after PTT in the channel.") },
+#endif
+#if CONFIG_SATELLITE_TLE
+	{ T_SATELLITE,
+	  TRN(HELP_SATELLITE_DOES, "Shows when satellites pass over and follows their frequency."),
+	  TRN(HELP_SATELLITE_NEEDS, "The right time, your position, and satellite data loaded from a computer."),
+	  TRN(HELP_SATELLITE_USE, "Pick a pass, then OK to track it.") },
+#endif
+#if CONFIG_YSF
+	{ T_ROOMS,
+	  TRN(HELP_ROOMS_DOES, "Lists the rooms of a YSF node and connects to one."),
+	  TRN(HELP_ROOMS_NEEDS, "A YSF channel and a node in range."),
+	  TRN(HELP_ROOMS_USE, "Open it on that channel and pick a room.") },
+#endif
+#if CONFIG_BANDSCOPE
+	{ T_BANDSCOPE,
+	  TRN(HELP_BANDSCOPE_DOES, "Shows the signals around your channel as bars."),
+	  TRN(HELP_BANDSCOPE_NEEDS, "Nothing. You can't hear your channel while it runs."),
+	  TRN(HELP_BANDSCOPE_USE, "Up and Down move the cursor. 1 lists the loud ones, 2 and 8 zoom, 4 and 6 move, 5 centers, 0 listens, # sets a range. OK puts the VFO there.") },
+#endif
+#if CONFIG_NEARBY
+	{ T_NEARBY,
+	  TRN(HELP_NEARBY_DOES, "Scans the channels closest to you."),
+	  TRN(HELP_NEARBY_NEEDS, "Your position, and channels with a location in the codeplug."),
+	  TRN(HELP_NEARBY_USE, "OK starts it. The list follows you as you move.") },
+#endif
+};
+
+static const char *help_text(uint16_t t)
+{
+	sbuf_t b;
+	const char *text = ui_page_text(&b);
+	for (size_t i = 0; i < sizeof help_pages / sizeof help_pages[0]; i++) {
+		if (help_pages[i].tool != t)
+			continue;
+		sb_str(&b, TR(HELP_LABEL_DOES, "Does: "));
+		sb_str(&b, tr(help_pages[i].does));
+		sb_chr(&b, '\n');
+		sb_str(&b, TR(HELP_LABEL_NEEDS, "Needs: "));
+		sb_str(&b, tr(help_pages[i].needs));
+		sb_chr(&b, '\n');
+		sb_str(&b, TR(HELP_LABEL_USE, "Use: "));
+		sb_str(&b, tr(help_pages[i].use));
+		break;
+	}
+	return text;
+}
+
+static void help_page_enter(void) { help_first = 0; }
+
+static void help_page_draw(void)
+{
+	uint16_t t = ui_frame()->arg;
+	help_max = (uint16_t)ui_draw_text_page(ui_view(), &ui_st, t < T_COUNT ? tr(tool_names[t]) : "", help_text(t),
+		&help_first, true);
+}
+
+static bool help_page_key(const input_event_t *ev) { return text_page_key(ev, &help_first, help_max); }
+
+static const ui_scr_def_t tool_help_page_screen = {
+	.name = "tool-help-page", .flags = SF_FIELD, .prefix = TRN(TOOLS_ROW_HELP, "Help"),
+	.draw = help_page_draw, .key = help_page_key, .enter = help_page_enter,
+};
+#endif
 
 static const ui_scr_def_t tools_screen = {
 	.name = "tools", .flags = SF_LIST | SF_NUMBERED | SF_FIELD | SF_HINT_FN, .prefix = TRN(TITLE_TOOLS, "Tools"),
@@ -6977,6 +7170,41 @@ static const int16_t v_keyfn_press[] = { KEYFN_DEFAULT, KEYFN_NONE, KEYFN_MONITO
 #if CONFIG_YSF
 					 KEYFN_YSF_ROOMS,
 #endif
+#if CONFIG_APRS
+	KEYFN_APRS_SEND,
+#endif
+#if CONFIG_GPS
+	KEYFN_GPS,
+#endif
+#if CONFIG_BT
+	KEYFN_BLUETOOTH,
+#endif
+	KEYFN_TOOLS,
+	KEYFN_TOOL_SCAN,
+#if CONFIG_GPS
+	KEYFN_TOOL_POSITION,
+#endif
+#if CONFIG_DMR_ROAMING
+	KEYFN_TOOL_ROAMING,
+#endif
+#if CONFIG_DIAG
+	KEYFN_TOOL_DIAG,
+#endif
+#if CONFIG_APRS
+	KEYFN_TOOL_APRS,
+#endif
+#if CONFIG_SATELLITE_TLE
+	KEYFN_TOOL_SATELLITE,
+#endif
+#if CONFIG_BANDSCOPE
+	KEYFN_TOOL_BANDSCOPE,
+#endif
+#if CONFIG_NEARBY
+	KEYFN_TOOL_NEARBY,
+#endif
+#if CONFIG_TOOL_HELP
+	KEYFN_TOOL_HELP,
+#endif
 };
 static const tr_id_t n_keyfn_press[] = { TRN(VALUE_DEFAULT, "Default"), TRN(KEYFN_VALUE_NOTHING, "Nothing"),
 	TRN(KEYFN_VALUE_MONITOR, "Monitor"), TRN(KEYFN_VALUE_TALK_TARGET, "Talk target"),
@@ -7003,6 +7231,41 @@ static const tr_id_t n_keyfn_press[] = { TRN(VALUE_DEFAULT, "Default"), TRN(KEYF
 #if CONFIG_YSF
 					     TRN(WX_TITLE, "Rooms"),
 #endif
+#if CONFIG_APRS
+	TRN(KEYFN_VALUE_APRS_SEND, "Send APRS"),
+#endif
+#if CONFIG_GPS
+	TRN(KEYFN_VALUE_GPS, "GPS on/off"),
+#endif
+#if CONFIG_BT
+	TRN(KEYFN_VALUE_BLUETOOTH, "Bluetooth on/off"),
+#endif
+	TRN(TITLE_TOOLS, "Tools"),
+	TRN(KEYFN_VALUE_TOOL_SCAN, "Scan tool"),
+#if CONFIG_GPS
+	TRN(TITLE_POSITION, "Position"),
+#endif
+#if CONFIG_DMR_ROAMING
+	TRN(TITLE_ROAMING, "Roaming"),
+#endif
+#if CONFIG_DIAG
+	TRN(TITLE_DIAGNOSTICS, "Diagnostics"),
+#endif
+#if CONFIG_APRS
+	TRN(KEYFN_VALUE_TOOL_APRS, "APRS tool"),
+#endif
+#if CONFIG_SATELLITE_TLE
+	TRN(SATELLITE_2, "Satellite"),
+#endif
+#if CONFIG_BANDSCOPE
+	TRN(TITLE_BANDSCOPE, "Bandscope"),
+#endif
+#if CONFIG_NEARBY
+	TRN(TOOLS_ROW_NEARBY, "Nearby scan"),
+#endif
+#if CONFIG_TOOL_HELP
+	TRN(TOOLS_ROW_HELP, "Help"),
+#endif
 };
 static const int16_t v_keyfn_hold[] = { KEYFN_DEFAULT, KEYFN_NONE, KEYFN_TALK_TARGET, KEYFN_POWER, KEYFN_ZONE_UP,
 					KEYFN_ZONE_DOWN, KEYFN_SCAN, KEYFN_SCAN_SKIP, KEYFN_MONITOR_TOGGLE,
@@ -7022,6 +7285,41 @@ static const int16_t v_keyfn_hold[] = { KEYFN_DEFAULT, KEYFN_NONE, KEYFN_TALK_TA
 #endif
 #if CONFIG_YSF
 					KEYFN_YSF_ROOMS,
+#endif
+#if CONFIG_APRS
+	KEYFN_APRS_SEND,
+#endif
+#if CONFIG_GPS
+	KEYFN_GPS,
+#endif
+#if CONFIG_BT
+	KEYFN_BLUETOOTH,
+#endif
+	KEYFN_TOOLS,
+	KEYFN_TOOL_SCAN,
+#if CONFIG_GPS
+	KEYFN_TOOL_POSITION,
+#endif
+#if CONFIG_DMR_ROAMING
+	KEYFN_TOOL_ROAMING,
+#endif
+#if CONFIG_DIAG
+	KEYFN_TOOL_DIAG,
+#endif
+#if CONFIG_APRS
+	KEYFN_TOOL_APRS,
+#endif
+#if CONFIG_SATELLITE_TLE
+	KEYFN_TOOL_SATELLITE,
+#endif
+#if CONFIG_BANDSCOPE
+	KEYFN_TOOL_BANDSCOPE,
+#endif
+#if CONFIG_NEARBY
+	KEYFN_TOOL_NEARBY,
+#endif
+#if CONFIG_TOOL_HELP
+	KEYFN_TOOL_HELP,
 #endif
 };
 static const tr_id_t n_keyfn_hold[] = { TRN(VALUE_DEFAULT, "Default"), TRN(KEYFN_VALUE_NOTHING, "Nothing"),
@@ -7047,6 +7345,41 @@ static const tr_id_t n_keyfn_hold[] = { TRN(VALUE_DEFAULT, "Default"), TRN(KEYFN
 #endif
 #if CONFIG_YSF
 					    TRN(WX_TITLE, "Rooms"),
+#endif
+#if CONFIG_APRS
+	TRN(KEYFN_VALUE_APRS_SEND, "Send APRS"),
+#endif
+#if CONFIG_GPS
+	TRN(KEYFN_VALUE_GPS, "GPS on/off"),
+#endif
+#if CONFIG_BT
+	TRN(KEYFN_VALUE_BLUETOOTH, "Bluetooth on/off"),
+#endif
+	TRN(TITLE_TOOLS, "Tools"),
+	TRN(KEYFN_VALUE_TOOL_SCAN, "Scan tool"),
+#if CONFIG_GPS
+	TRN(TITLE_POSITION, "Position"),
+#endif
+#if CONFIG_DMR_ROAMING
+	TRN(TITLE_ROAMING, "Roaming"),
+#endif
+#if CONFIG_DIAG
+	TRN(TITLE_DIAGNOSTICS, "Diagnostics"),
+#endif
+#if CONFIG_APRS
+	TRN(KEYFN_VALUE_TOOL_APRS, "APRS tool"),
+#endif
+#if CONFIG_SATELLITE_TLE
+	TRN(SATELLITE_2, "Satellite"),
+#endif
+#if CONFIG_BANDSCOPE
+	TRN(TITLE_BANDSCOPE, "Bandscope"),
+#endif
+#if CONFIG_NEARBY
+	TRN(TOOLS_ROW_NEARBY, "Nearby scan"),
+#endif
+#if CONFIG_TOOL_HELP
+	TRN(TOOLS_ROW_HELP, "Help"),
 #endif
 };
 #endif
@@ -9031,6 +9364,9 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 	[SCR_MESSAGES] = &messages_screen, [SCR_MESSAGE] = &message_screen, [SCR_COMPOSE] = &compose_screen,
 	[SCR_MESSAGE_READ] = &message_read_screen,
 	[SCR_RECENT] = &recent_screen, [SCR_ZONES] = &channels_screen, [SCR_ZONE] = &zone_screen,
+#if CONFIG_TOOL_HELP
+	[SCR_TOOL_HELP] = &tool_help_screen, [SCR_TOOL_HELP_PAGE] = &tool_help_page_screen,
+#endif
 	[SCR_TOOLS] = &tools_screen, [SCR_SETTINGS] = &settings_screen, [SCR_GROUP] = &group_screen,
 	[SCR_PICKER] = &picker_screen, [SCR_INFO] = &info_screen, [SCR_CONFIRM] = &confirm_screen,
 #if CONFIG_DMR_TRUNK

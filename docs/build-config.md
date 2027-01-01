@@ -184,6 +184,7 @@ below are for an STM32F4 radio.
 | `CONFIG_KEY_ASSIGN` | y | key assignment: Settings > Keys and the codeplug's quick-key slots say what the board's programmable keys do (`docs/spec/ui.md` 3.1) |
 | `CONFIG_SCAN` | y | zone, VFO band and dual watch scan (`docs/spec/radio-features.md` 2) |
 | `CONFIG_DUAL_WATCH` | y (with `SCAN`) | the dual watch screens: Home with both channels, the channel picker and the dual watch actions ([dual-watch](ux/dual-watch.md)); in the radio core, channels of other zones and the VFO, and PTT on the selected channel without ending the watch (`docs/spec/radio-features.md` 2.1). Off: dual watch stays reachable only from the debug link (two channels of the current zone) |
+| `CONFIG_TOOL_HELP` | n | Tools > Help: a page for each tool, what it does, needs and how to use it (`docs/spec/ui.md`). About 4 KB a language |
 | `CONFIG_BANDSCOPE` | n | Tools > Bandscope: the band around the channel as signal bars (`docs/spec/radio-features.md` 2.3) |
 | `CONFIG_NEARBY` | n | nearby scan: scans the located channels closest to the radio (`docs/spec/radio-features.md` 2.4; needs SCAN and APRS) |
 | `CONFIG_SCAN_LISTS` | n | the Scan menu, and the codeplug's scan lists to scan and edit (`docs/spec/radio-features.md` 2.5; needs SCAN and ZONE_EDIT) |

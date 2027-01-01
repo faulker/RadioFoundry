@@ -159,10 +159,13 @@ static const struct { const char *name, *script; } gallery[] = {
 	{ "aprs_radar", "aprs:many ok 6 8 up up up ok 0 down" }, { "aprs_radar_nopos", "ok 6 8 up up up ok aprs:nopos 0" },
 #endif
 #if CONFIG_BANDSCOPE
-	{ "bandscope", "ok 6 up ok" },
+	{ "bandscope", "ok 6 0" },
 	{ "scan_menu", "ok 6 1" },
-	{ "bandscope_range", "ok 6 up ok ctx 4 3 0" },
-	{ "bandscope_listening", "ok 6 up ok 8 0" },
+	{ "bandscope_range", "ok 6 0 ctx 4 3 0" },
+	{ "bandscope_list", "ok 6 0 1" },
+	{ "tool_help", "ok 6 up ok" },
+	{ "tool_help_page", "ok 6 up ok 1" },
+	{ "bandscope_listening", "ok 6 0 8 0" },
 #endif
 #if CONFIG_SATELLITE_TLE
 	{ "satellite_passes", "ok 6 9" },

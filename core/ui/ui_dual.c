@@ -785,14 +785,74 @@ bool ui_dual_home_key(const input_event_t *ev)
 
 // The A/B key (a side key function, or a board's A/B key): the other channel. It does nothing else: the Dual watch
 // key (the same key held, on most radios) starts the watch
+// r is there to go to: the VFO, or a channel that can be read
+static bool ref_there(const ui_dual_ref_t *r)
+{
+	if (r->vfo)
+		return CONFIG_VFO;
+	return codeplug_zone(r->zone, z) && r->pos < z->count && r->pos < CODEPLUG_ZONE_MAX &&
+		codeplug_channel(z->channels[r->pos], &ui_tmp_ch);
+}
+
+// r is another channel than here that A/B can go to. The radio comes back to the VFO it last used, so VFO A and VFO B
+// aren't a pair to change between
+static bool swap_to(const ui_dual_ref_t *r, const ui_dual_ref_t *here)
+{
+	return !ref_same(r, here) && !(r->vfo && here->vfo) && ref_there(r);
+}
+
+// A/B with the watch off: to the other channel of the pair and back. The one left becomes the last B, so dual watch
+// started later has the same two. Without a last B: the one it would start with
+static void swap_single(ui_dual_t *d)
+{
+	static char name[CODEPLUG_NAME_LEN + 1];	// the toast keeps the pointer
+	const radio_view_t *v = ui_view();
+	ui_dual_ref_t here, to;
+	const bool in_list = v->list && !v->vfo;
+	// In a scan's own list the view's place is the list's: the channel's place in a zone instead
+	if (!in_list || !find_code(v->channel_number, v->zone_index, &here))
+		ref_here(v, &here);
+	if (b_last() && swap_to(&ref[1], &here))
+		to = ref[1];
+	else if (a_known && swap_to(&ref[0], &here))
+		to = ref[0];
+	else if (!b_default(&here, &to) || ref_same(&to, &here)) {
+		ui_toast(TR(DUAL_TOAST_NO_OTHER_CHANNEL, TEXT_ALT_OPEN "No other channel to watch"
+			TEXT_ALT_NEXT "No other channel" TEXT_ALT_CLOSE));
+		return;
+	}
+	if (ui_st.scanning) {
+		ui_svc_scan(false);
+		ui_st.scanning = false;
+	}
+	d->pane[1].number = v->channel_number;	// before the requests: the view may change at once (the host simulator)
+	ref[0] = to;
+	ref[1] = here;
+	a_known = b_known = true;
+	if (to.vfo) {
+		radio_req_vfo(true);
+		ui_toast("VFO");
+	} else {
+		if (!codeplug_zone(to.zone, z) || !codeplug_channel(z->channels[to.pos], &ui_tmp_ch))
+			return;
+		str_copy(name, sizeof name, ui_tmp_ch.name);
+		if (here.vfo)
+			radio_req_vfo(false);
+		if (here.vfo || in_list || here.zone != to.zone)
+			radio_req_zone(to.zone);
+		radio_req_zone_pos(to.pos);
+		ui_toast(name);
+	}
+	state_save();
+}
+
 void ui_dual_ab_key(void)
 {
 	ui_dual_t *d = dual();
 	if (d->on)
 		ui_dual_select(!d->sel);
 	else
-		ui_toast(TR(DUAL_TOAST_TURN_ON_FIRST, TEXT_ALT_OPEN "Turn on dual watch first"
-			TEXT_ALT_NEXT "Dual watch is off" TEXT_ALT_CLOSE));
+		swap_single(d);
 }
 
 // The selected channel to zone zi, on its first channel that isn't the other one and can be watched. False: the zone has

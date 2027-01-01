@@ -1098,7 +1098,7 @@ key.
 
 | Key | Press | Hold |
 |---|---|---|
-| **MENU** | **OK** | quick settings; in an editor, save |
+| **MENU** | **OK** | held OK: saves (a channel being edited, quick settings, changes for now on Home) |
 | **EXIT** | **Back** | Home |
 | **\*** | quick settings | lock or unlock the keys |
 | **#** | actions | talk target (DMR) |

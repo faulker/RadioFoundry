@@ -733,6 +733,31 @@ msgid "Talk target: DMR channels only"
 msgstr "Destinaz.: solo canali DMR"
 
 #: core/ui/ui_app.c core/ui/ui_menus.c
+msgctxt "SET_WHY_NO_GPS_ON_RADIO"
+msgid "No GPS on this radio"
+msgstr "Niente GPS su questa radio"
+
+#: core/ui/ui_app.c
+msgctxt "HOME_TOAST_GPS_ON"
+msgid "GPS on"
+msgstr "GPS on"
+
+#: core/ui/ui_app.c
+msgctxt "HOME_TOAST_GPS_OFF"
+msgid "GPS off"
+msgstr "GPS off"
+
+#: core/ui/ui_app.c
+msgctxt "HOME_TOAST_BLUETOOTH_ON"
+msgid "Bluetooth on"
+msgstr "Bluetooth on"
+
+#: core/ui/ui_app.c
+msgctxt "HOME_TOAST_BLUETOOTH_OFF"
+msgid "Bluetooth off"
+msgstr "Bluetooth off"
+
+#: core/ui/ui_app.c core/ui/ui_menus.c
 msgctxt "SET_LABEL_TG_NAME_FIRST"
 msgid "Talkgroup name first"
 msgstr "Prima il nome del gruppo"
@@ -1137,6 +1162,26 @@ msgctxt "BANDSCOPE_BAD_RANGE"
 msgid "The stop must be above the start"
 msgstr "La fine deve superare l'inizio"
 
+#: core/ui/ui_bandscope.c
+msgctxt "BANDSCOPE_LOUD_TITLE"
+msgid "Loud signals"
+msgstr "Segnali forti"
+
+#: core/ui/ui_bandscope.c
+msgctxt "BANDSCOPE_LISTENING"
+msgid "Listening"
+msgstr "Ascolto"
+
+#: core/ui/ui_bandscope.c
+msgctxt "BANDSCOPE_LOUD_NONE"
+msgid "None yet: still looking"
+msgstr "Ancora nessuno: cerco"
+
+#: core/ui/ui_bandscope.c
+msgctxt "BANDSCOPE_LOUD_HINT"
+msgid "OK tune  0=hear  Back"
+msgstr "OK sintonizza  0=audio  Indietro"
+
 #: core/ui/ui_bandscope.c core/ui/ui_menus.c
 msgctxt "TITLE_BANDSCOPE"
 msgid "Bandscope"
@@ -1158,19 +1203,14 @@ msgid "Stopped"
 msgstr "Fermo"
 
 #: core/ui/ui_bandscope.c
-msgctxt "BANDSCOPE_LISTENING"
-msgid "Listening"
-msgstr "Ascolto"
-
-#: core/ui/ui_bandscope.c
 msgctxt "BANDSCOPE_HINT_RANGE"
 msgid "Six digits each: 446000"
 msgstr "Sei cifre ciascuna: 446000"
 
 #: core/ui/ui_bandscope.c
 msgctxt "BANDSCOPE_HINT"
-msgid "2 8 zoom  0 hear  # range"
-msgstr "2 8 zoom  0 audio  # banda"
+msgid "{1=list  2/8=zoom  0=hear  #=range|1=list  2/8=zoom  0=hear}"
+msgstr "{1=lista  2/8=zoom  0=audio  #=banda|1=lista  2/8=zoom  0=audio}"
 
 #: core/ui/ui_bt.c
 msgctxt "BT_KIND_DEVICE"
@@ -1598,9 +1638,9 @@ msgid "{Only one channel in this zone|One channel in zone}"
 msgstr "{Un solo canale in questa zona|Un canale in zona}"
 
 #: core/ui/ui_dual.c
-msgctxt "DUAL_TOAST_TURN_ON_FIRST"
-msgid "{Turn on dual watch first|Dual watch is off}"
-msgstr "{Prima attiva il doppio ascolto|Doppio ascolto off}"
+msgctxt "DUAL_TOAST_NO_OTHER_CHANNEL"
+msgid "{No other channel to watch|No other channel}"
+msgstr "{Nessun altro canale da ascoltare|Nessun altro canale}"
 
 #: core/ui/ui_dual.c
 msgctxt "DUAL_TOAST_B_ZONE"
@@ -1621,11 +1661,6 @@ msgstr "Nessun'altra zona"
 msgctxt "ZONE_EMPTY_NO_CHANNELS"
 msgid "Empty zone"
 msgstr "Zona vuota"
-
-#: core/ui/ui_dual.c
-msgctxt "DUAL_TOAST_NO_OTHER_CHANNEL"
-msgid "{No other channel to watch|No other channel}"
-msgstr "{Nessun altro canale da ascoltare|Nessun altro canale}"
 
 #: core/ui/ui_dual.c
 msgctxt "DUAL_VALUE_DMR_CALL"
@@ -4003,11 +4038,6 @@ msgid "Crash report not sent"
 msgstr "Rapporto crash non inviato"
 
 #: core/ui/ui_menus.c
-msgctxt "TOOLS_HINT_OPEN_BACK"
-msgid " open  Back"
-msgstr " apri  Indietro"
-
-#: core/ui/ui_menus.c
 msgctxt "TOOLS_ROW_USB_NETWORK"
 msgid "USB network"
 msgstr "Rete USB"
@@ -4038,6 +4068,16 @@ msgid "Nearby scan"
 msgstr "Scansione vicini"
 
 #: core/ui/ui_menus.c
+msgctxt "TOOLS_ROW_HELP"
+msgid "Help"
+msgstr "Aiuto"
+
+#: core/ui/ui_menus.c
+msgctxt "TOOLS_HINT_OPEN_BACK"
+msgid " open  Back"
+msgstr " apri  Indietro"
+
+#: core/ui/ui_menus.c
 msgctxt "WORD_DUAL_WATCH"
 msgid "Dual watch"
 msgstr "Doppio ascolto"
@@ -4066,6 +4106,221 @@ msgstr "Nessun canale ha una posizione"
 msgctxt "NEARBY_TOAST_SCANNING"
 msgid "Scanning the nearest channels"
 msgstr "Scansione dei canali più vicini"
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_HINT"
+msgid "OK read  Back"
+msgstr "OK leggi  Indietro"
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_SCAN_LISTS_DOES"
+msgid "Listens to many channels in turn and stops where someone talks."
+msgstr "Ascolta molti canali a turno e si ferma dove qualcuno parla."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_SCAN_LISTS_NEEDS"
+msgid "A zone with two or more channels, or a scan list."
+msgstr "Una zona con due o più canali, o una lista di scansione."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_SCAN_LISTS_USE"
+msgid "1 scans this zone. The other rows are nearby channels and your lists; New list makes one. 0 stops the scan."
+msgstr "1 scansiona questa zona. Le altre righe sono i canali vicini e le tue liste; Nuova lista ne crea una. 0 ferma la scansione."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_SCAN_DOES"
+msgid "Listens to many channels in turn and stops where someone talks."
+msgstr "Ascolta molti canali a turno e si ferma dove qualcuno parla."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_SCAN_NEEDS"
+msgid "A zone with two or more channels. In the VFO it scans the band."
+msgstr "Una zona con due o più canali. Nel VFO scansiona la banda."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_SCAN_USE"
+msgid "OK starts it. Open it again to stop."
+msgstr "OK la avvia. Aprila di nuovo per fermarla."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_POSITION_DOES"
+msgid "Shows where you are and how well the GPS hears the satellites."
+msgstr "Mostra dove sei e come il GPS riceve i satelliti."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_POSITION_NEEDS"
+msgid "A radio with GPS, turned on in Settings > Location, and a clear view of the sky."
+msgstr "Una radio con GPS, acceso in Impostazioni > Posizione, e il cielo libero."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_POSITION_USE"
+msgid "Wait for a fix. The first one can take a few minutes."
+msgstr "Attendi la posizione. La prima può richiedere alcuni minuti."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_HOTSPOT_DOES"
+msgid "Makes the radio a hotspot that links DMR to the internet through a computer."
+msgstr "Fa della radio un hotspot che collega il DMR a internet tramite un computer."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_HOTSPOT_NEEDS"
+msgid "A computer on USB with MMDVMHost or Pi-Star."
+msgstr "Un computer via USB con MMDVMHost o Pi-Star."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_HOTSPOT_USE"
+msgid "Start the program on the computer and hotspot mode starts by itself. Stop it here."
+msgstr "Avvia il programma sul computer e la modalità hotspot parte da sola. Fermala qui."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_USB_NET_DOES"
+msgid "Makes USB a network adapter, to send IP data over DMR."
+msgstr "Fa dell'USB una scheda di rete, per inviare dati IP via DMR."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_USB_NET_NEEDS"
+msgid "A USB cable and a computer. Programming over USB is off meanwhile."
+msgstr "Un cavo USB e un computer. Intanto non si può programmare via USB."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_USB_NET_USE"
+msgid "OK switches between network and serial."
+msgstr "OK passa da rete a seriale e viceversa."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_SFR_DOES"
+msgid "Repeats DMR calls on one frequency: in on one time slot, out on the other."
+msgstr "Ripete le chiamate DMR su una frequenza: entrano in uno slot ed escono nell'altro."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_SFR_NEEDS"
+msgid "A DMR channel with one frequency and an SFR role."
+msgstr "Un canale DMR con una sola frequenza e un ruolo SFR."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_SFR_USE"
+msgid "Set the role in the Codeplug Editor, or here in the VFO. This page shows what it is doing."
+msgstr "Scegli il ruolo nell'editor del codeplug, o qui nel VFO. Questa pagina mostra cosa fa."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_ROAMING_DOES"
+msgid "Moves to the DMR repeater it hears best as you travel."
+msgstr "Passa al ripetitore DMR che sente meglio mentre viaggi."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_ROAMING_NEEDS"
+msgid "DMR mode and a zone marked for roaming."
+msgstr "Il modo DMR e una zona segnata per il roaming."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_ROAMING_USE"
+msgid "Open it on that zone to turn roaming on and see the repeaters."
+msgstr "Aprilo su quella zona per attivare il roaming e vedere i ripetitori."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_DIAG_DOES"
+msgid "Shows technical readings, to find a fault or report one."
+msgstr "Mostra misure tecniche, per trovare un guasto o segnalarlo."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_DIAG_NEEDS"
+msgid "Nothing."
+msgstr "Niente."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_DIAG_USE"
+msgid "Up and Down change the page."
+msgstr "Su e Giù cambiano pagina."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_APRS_DOES"
+msgid "Sends your position to other stations and shows the ones it hears."
+msgstr "Invia la tua posizione alle altre stazioni e mostra quelle che sente."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_APRS_NEEDS"
+msgid "Your callsign, and a position from the GPS or a fixed one. Packets go out on FM, or over DMR if your radio is set to."
+msgstr "Il tuo nominativo, e una posizione dal GPS o fissa. I pacchetti vanno in FM, o via DMR se la radio è impostata così."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_APRS_USE"
+msgid "Send position sends one now. Beacons send by themselves. To send one after you talk, turn on APRS after PTT in the channel."
+msgstr "Invia posizione ne invia una ora. I beacon partono da soli. Per inviarne uno dopo aver parlato, attiva APRS dopo PTT nel canale."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_SATELLITE_DOES"
+msgid "Shows when satellites pass over and follows their frequency."
+msgstr "Mostra quando passano i satelliti e segue la loro frequenza."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_SATELLITE_NEEDS"
+msgid "The right time, your position, and satellite data loaded from a computer."
+msgstr "L'ora giusta, la tua posizione e dati dei satelliti caricati da un computer."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_SATELLITE_USE"
+msgid "Pick a pass, then OK to track it."
+msgstr "Scegli un passaggio, poi OK per seguirlo."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_ROOMS_DOES"
+msgid "Lists the rooms of a YSF node and connects to one."
+msgstr "Mostra le stanze di un nodo YSF e si collega a una."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_ROOMS_NEEDS"
+msgid "A YSF channel and a node in range."
+msgstr "Un canale YSF e un nodo a portata."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_ROOMS_USE"
+msgid "Open it on that channel and pick a room."
+msgstr "Aprilo su quel canale e scegli una stanza."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_BANDSCOPE_DOES"
+msgid "Shows the signals around your channel as bars."
+msgstr "Mostra a barre i segnali attorno al tuo canale."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_BANDSCOPE_NEEDS"
+msgid "Nothing. You can't hear your channel while it runs."
+msgstr "Niente. Intanto non senti il tuo canale."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_BANDSCOPE_USE"
+msgid "Up and Down move the cursor. 1 lists the loud ones, 2 and 8 zoom, 4 and 6 move, 5 centers, 0 listens, # sets a range. OK puts the VFO there."
+msgstr "Su e Giù muovono il cursore. 1 elenca i forti, 2 e 8 zoom, 4 e 6 spostano, 5 centra, 0 ascolta, # imposta una banda. OK ci mette il VFO."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_NEARBY_DOES"
+msgid "Scans the channels closest to you."
+msgstr "Scansiona i canali più vicini a te."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_NEARBY_NEEDS"
+msgid "Your position, and channels with a location in the codeplug."
+msgstr "La tua posizione, e canali con un luogo nel codeplug."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_NEARBY_USE"
+msgid "OK starts it. The list follows you as you move."
+msgstr "OK la avvia. La lista ti segue mentre ti muovi."
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_LABEL_DOES"
+msgid "Does: "
+msgstr "Fa: "
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_LABEL_NEEDS"
+msgid "Needs: "
+msgstr "Serve: "
+
+#: core/ui/ui_menus.c
+msgctxt "HELP_LABEL_USE"
+msgid "Use: "
+msgstr "Uso: "
 
 #: core/ui/ui_menus.c
 msgctxt "SET_VALUE_BACKLIGHT_10S_DIM"
@@ -4251,6 +4506,31 @@ msgstr "Richiama"
 msgctxt "KEYFN_VALUE_TG_NAME_NUMBER"
 msgid "TG name / number"
 msgstr "Nome / numero TG"
+
+#: core/ui/ui_menus.c
+msgctxt "KEYFN_VALUE_APRS_SEND"
+msgid "Send APRS"
+msgstr "Invia APRS"
+
+#: core/ui/ui_menus.c
+msgctxt "KEYFN_VALUE_GPS"
+msgid "GPS on/off"
+msgstr "GPS on/off"
+
+#: core/ui/ui_menus.c
+msgctxt "KEYFN_VALUE_BLUETOOTH"
+msgid "Bluetooth on/off"
+msgstr "Bluetooth on/off"
+
+#: core/ui/ui_menus.c
+msgctxt "KEYFN_VALUE_TOOL_SCAN"
+msgid "Scan tool"
+msgstr "Menu scansione"
+
+#: core/ui/ui_menus.c
+msgctxt "KEYFN_VALUE_TOOL_APRS"
+msgid "APRS tool"
+msgstr "Menu APRS"
 
 #: core/ui/ui_menus.c core/ui/ui_screens.c
 msgctxt "TITLE_EMERGENCY"
@@ -4951,11 +5231,6 @@ msgstr "Alias parlante: non in questa build"
 msgctxt "SET_WHY_PICK_KEY_TYPE_FIRST"
 msgid "Pick a key type first"
 msgstr "Scegli prima il tipo"
-
-#: core/ui/ui_menus.c
-msgctxt "SET_WHY_NO_GPS_ON_RADIO"
-msgid "No GPS on this radio"
-msgstr "Niente GPS su questa radio"
 
 #: core/ui/ui_menus.c
 msgctxt "WHY_DMR_POSITION_NOT_IN_BUILD"

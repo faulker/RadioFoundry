@@ -3385,6 +3385,10 @@ static const struct { const char *name; uint8_t action; } keys[] = {
 	{ "splitkey", ACT_SPLIT },
 	{ "volkey", ACT_VOLUME },
 	{ "roomskey", ACT_YSF_ROOMS },
+	{ "aprskey", ACT_APRS_SEND }, { "gpskey", ACT_GPS }, { "btkey", ACT_BLUETOOTH }, { "toolskey", ACT_TOOLS },
+	{ "scantool", ACT_TOOL_SCAN }, { "postool", ACT_TOOL_POSITION }, { "roamtool", ACT_TOOL_ROAMING },
+	{ "diagtool", ACT_TOOL_DIAG }, { "aprstool", ACT_TOOL_APRS }, { "sattool", ACT_TOOL_SATELLITE },
+	{ "scopetool", ACT_TOOL_BANDSCOPE }, { "nearbytool", ACT_TOOL_NEARBY }, { "helptool", ACT_TOOL_HELP },
 	{ "0", ACT_DIGIT_0 }, { "1", ACT_DIGIT_1 }, { "2", ACT_DIGIT_2 }, { "3", ACT_DIGIT_3 }, { "4", ACT_DIGIT_4 },
 	{ "5", ACT_DIGIT_5 }, { "6", ACT_DIGIT_6 }, { "7", ACT_DIGIT_7 }, { "8", ACT_DIGIT_8 }, { "9", ACT_DIGIT_9 },
 };
@@ -3393,7 +3397,8 @@ static bool on_map(uint8_t action, bool lng)
 {
 	if ((action >= ACT_POWER && action <= ACT_VOLUME) || action == ACT_VFO_TOGGLE || action == ACT_DUAL_WATCH ||
 	    action == ACT_AB || action == ACT_TALK_TARGET || action == ACT_TALK_LABEL ||
-	    action == ACT_SCAN_SKIP || action == ACT_MONITOR_TOGGLE || action == ACT_SPLIT || action == ACT_YSF_ROOMS)
+	    action == ACT_SCAN_SKIP || action == ACT_MONITOR_TOGGLE || action == ACT_SPLIT || action == ACT_YSF_ROOMS ||
+	    (action >= ACT_APRS_SEND && action <= ACT_TOOL_HELP))
 		// any side key can be set to send these; the few-key map has none, but a radio with side keys and no QUICK key
 		// is the case the key lock needs on it
 		return board.side_key_count != 0 || cur_map == SIM_MAP_F;

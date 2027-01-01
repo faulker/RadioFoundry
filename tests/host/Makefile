@@ -1085,13 +1085,13 @@ uiFlowTestNoColor: uiFlowTest.c $(UIDEPS)
 		uiFlowTest.c $(UIAPP) -lz
 
 uiFlowTestSatellite: uiFlowTest.c $(UIDEPS)
-	$(CC) $(UIFLAGS) -DCONFIG_SATELLITE_TLE=1 -DCONFIG_APRS_RADAR=1 -DCONFIG_DMR_ARC4=1 -DCONFIG_BANDSCOPE=1 -DCONFIG_NEARBY=1 -DCONFIG_SCAN_LISTS=1 -o $@ uiFlowTest.c $(UIAPP) -lz
+	$(CC) $(UIFLAGS) -DCONFIG_SATELLITE_TLE=1 -DCONFIG_APRS_RADAR=1 -DCONFIG_DMR_ARC4=1 -DCONFIG_BANDSCOPE=1 -DCONFIG_TOOL_HELP=1 -DCONFIG_NEARBY=1 -DCONFIG_SCAN_LISTS=1 -o $@ uiFlowTest.c $(UIAPP) -lz
 
 # UI_LANG=<code> also builds that language in (CONFIG_LANG_<CODE>=1), so a gallery can render in a language that is
 # off by default: make -B uiSim UI_LANG=fr (docs/dev/translating.md). The CJK face compiles to nothing without Chinese
 UI_LANG_FLAG := $(if $(UI_LANG),-DCONFIG_LANG_$(shell echo '$(UI_LANG)' | tr a-z A-Z)=1)
 uiSim: uiSim.c $(UIDEPS) $(CJK)
-	$(CC) $(UIFLAGS) $(UI_LANG_FLAG) -DCONFIG_SATELLITE_TLE=1 -DCONFIG_APRS_RADAR=1 -DCONFIG_DMR_ARC4=1 -DCONFIG_BANDSCOPE=1 -DCONFIG_NEARBY=1 -DCONFIG_SCAN_LISTS=1 -o $@ uiSim.c $(UIAPP) $(CJK) -lz
+	$(CC) $(UIFLAGS) $(UI_LANG_FLAG) -DCONFIG_SATELLITE_TLE=1 -DCONFIG_APRS_RADAR=1 -DCONFIG_DMR_ARC4=1 -DCONFIG_BANDSCOPE=1 -DCONFIG_TOOL_HELP=1 -DCONFIG_NEARBY=1 -DCONFIG_SCAN_LISTS=1 -o $@ uiSim.c $(UIAPP) $(CJK) -lz
 
 # With every Latin language, for the questions that no language may have cut (uiSim --asks)
 uiSimLangs: uiSim.c $(UIDEPS)

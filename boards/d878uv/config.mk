@@ -51,6 +51,7 @@ BOARD_NOT_WRITTEN += NXDN_SCRAMBLER	# needs NXDN (above)
 CONFIG_APRS_IGATE ?= n	# RAM
 # RAM with DMR on, as on the family's other GD32 board: satellite tracking and signaling tones don't fit
 CONFIG_BANDSCOPE ?= y
+CONFIG_TOOL_HELP ?= y
 CONFIG_APRS_RADAR ?= $(if $(filter n,$(CONFIG_APRS) $(CONFIG_APRS_AFSK) $(CONFIG_APRS_RX)),n,y)
 CONFIG_SCAN_LISTS ?= $(if $(filter n,$(CONFIG_SCAN) $(CONFIG_ZONE_EDIT) $(CONFIG_CHANNEL_EDIT) $(CONFIG_CHANNEL_LIST)),n,y)	# lists are edited with the zone editor
 CONFIG_DMR_ARC4 ?= $(if $(filter n,$(CONFIG_DMR) $(CONFIG_DMR_PRIVACY) $(CONFIG_DMR_AES)),n,y)
