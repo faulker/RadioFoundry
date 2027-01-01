@@ -835,6 +835,16 @@ static void test_write_only_keys_foreign(void)
 	CHECK(!holds(got, STORAGE_SECTOR, tk + 5, 4) && codeplug_kv_check(got) == CODEPLUG_KV_VALID);
 	CHECK(kv_write(got, 32, 0, STORAGE_SECTOR) && memcmp(area, stored, STORAGE_SECTOR) == 0);
 
+	// Our area with a version this build doesn't know, then with a length past the sector: all of it hidden
+	for (int k = 0; k < 2; k++) {
+		memcpy(area, stored, STORAGE_SECTOR);
+		area[k == 0 ? 4 : 7] = k == 0 ? CODEPLUG_KV_VERSION + 1 : 0xFF;
+		for (uint32_t a = 0; a < STORAGE_SECTOR; a += 32) {
+			CHECK(read_block(1, EE + CODEPLUG_KV_ADDR + a, 32, got + a));
+		}
+		CHECK(codeplug_foreign() && key_guard_hidden(got, STORAGE_SECTOR));
+	}
+
 	memset(area, 0x5A, STORAGE_SECTOR);
 	CHECK(codeplug_foreign() && read_block(1, EE + CODEPLUG_KV_ADDR, 32, got) && memcmp(got, area, 32) == 0);
 }

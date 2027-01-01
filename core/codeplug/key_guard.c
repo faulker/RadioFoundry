@@ -144,10 +144,14 @@ void key_guard_mask(uint32_t addr, uint8_t *buf, uint32_t len)
 	// An area of ours is masked whatever codeplug_foreign() says: that follows the channel records, which a host writes
 	walk_t w = { .addr = area };
 	if (!walk_begin(&w)) {
-		if (!codeplug_foreign()) {
+		// Another firmware's bytes are no keys of ours, and a backup needs them. Our magic with a version or a length
+		// this build can't walk may hold keys, and so may an area that can't be read
+		uint8_t g[4];
+		if (!codeplug_foreign() || !get(&w, 0, g, sizeof g) ||
+		    (rd16(g) | (rd16(g + 2) << 16)) == CODEPLUG_KV_MAGIC) {
 			blank(addr, buf, len, area, STORAGE_SECTOR);
 		}
-		return;		// another firmware's bytes are no keys of ours, and a backup needs them
+		return;
 	}
 	blank(addr, buf, len, area + w.end, STORAGE_SECTOR - w.end);	// what a longer area left behind
 	while (walk_next(&w)) {
