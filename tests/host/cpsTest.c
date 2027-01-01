@@ -804,6 +804,40 @@ static void test_write_only_keys(void)
 	      storage_debug_read_allowed(map.calibration_addr, 16));
 	CHECK(rd32(area) == CODEPLUG_KV_MAGIC && control(5, 0) && sim_flash_violations() == 0);
 }
+
+// Channel records gone bad make the codeplug look like another firmware's, which a host can bring about by writing
+// them: the keys of an area of ours stay hidden, and are kept when it is written back. Without our area there the bytes
+// read as they are, for a backup
+static void test_write_only_keys_foreign(void)
+{
+	static uint8_t got[STORAGE_SECTOR], stored[STORAGE_SECTOR];
+	uint8_t tk[CODEPLUG_TRAFFIC_HDR + 32] = { 2, 0x25, 7, 0, 0 };
+
+	populate();
+	uint8_t *area = &sim_flash_data[EE + CODEPLUG_KV_ADDR];
+	for (int i = 0; i < 32; i++) {
+		tk[CODEPLUG_TRAFFIC_HDR + i] = (uint8_t)(0x41 + i * 73);
+	}
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_TRAFFIC, tk, sizeof tk));
+	CHECK(settings_flush());
+	for (uint32_t i = 0; i + 3 < 0x20000; i++) {
+		if (memcmp(&sim_flash_data[i], "Ch ", 3) == 0) {
+			memcpy(&sim_flash_data[i], "\x01\x02\x03", 3);
+		}
+	}
+	codeplug_init();
+	CHECK(codeplug_foreign());
+	memcpy(stored, area, STORAGE_SECTOR);
+	CHECK(holds(stored, STORAGE_SECTOR, tk + 5, 32));
+	for (uint32_t a = 0; a < STORAGE_SECTOR; a += 32) {
+		CHECK(read_block(1, EE + CODEPLUG_KV_ADDR + a, 32, got + a));
+	}
+	CHECK(!holds(got, STORAGE_SECTOR, tk + 5, 4) && codeplug_kv_check(got) == CODEPLUG_KV_VALID);
+	CHECK(kv_write(got, 32, 0, STORAGE_SECTOR) && memcmp(area, stored, STORAGE_SECTOR) == 0);
+
+	memset(area, 0x5A, STORAGE_SECTOR);
+	CHECK(codeplug_foreign() && read_block(1, EE + CODEPLUG_KV_ADDR, 32, got) && memcmp(got, area, 32) == 0);
+}
 #endif
 
 // Requests a host shouldn't send: reads of nothing, past the image or the flash, too long for a reply, a security
@@ -910,6 +944,7 @@ int main(void)
 	test_settings_area();
 #if CONFIG_KEYS_WRITE_ONLY
 	test_write_only_keys();
+	test_write_only_keys_foreign();
 #endif
 	sim_flash_free();
 	test_no_map();

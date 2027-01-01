@@ -126,9 +126,16 @@ uint32_t d878uv_cal_ecc_fails(void)
 }
 
 #if CONFIG_DIAG
-// Physical addresses, past the bad-block table and ECC: the survey is about the chip as it is. Reads only
+// Where RadioFoundry's own blocks start, the last ones of the chip: the settings and the codeplug's keys are there
+#define OWN_ADDR	((uint32_t)NAND_STORE_IDDB_FIRST * PPB * PAGE)
+
+// Physical addresses, past the bad-block table and ECC: the survey is about the chip as it is. Reads only, and with
+// write-only keys none of RadioFoundry's own blocks
 bool d878uv_nand_peek(uint32_t addr, uint8_t *out, uint8_t n)
 {
+	if (CONFIG_KEYS_WRITE_ONLY && !nand_survey_readable(addr, n, OWN_ADDR)) {
+		return false;
+	}
 	nand_store_lock();
 	bool ok = nand_store_ready() && spi_nand_read_any(&nand, addr, out, n, NULL);
 	nand_store_unlock();
@@ -160,6 +167,9 @@ bool d878uv_nand_survey(uint16_t block, uint8_t *out)
 		if (p % 8u == 7u) {
 			hal_delay_ms(1);	// block after block: the idle task feeds the watchdog
 		}
+	}
+	if (CONFIG_KEYS_WRITE_ONLY && !nand_survey_readable(base, PPB * PAGE, OWN_ADDR)) {
+		nand_survey_hide(&s);
 	}
 	nand_survey_put(&s, out);
 	return ok;

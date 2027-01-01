@@ -1103,7 +1103,8 @@ const hal_radio_t d878uv_radio = {
 // board.chip_reg_bytes (debuglink.md 3.24): chip 5 is the baseband's fields of any length (page = the packet TYPE,
 // reg = the field ID), as on the family's other board
 // Chip 12, reads only: the NAND. A read gives block page x 256 + reg's summary (nand_survey.h); four bytes "written" are
-// a physical byte address, big-endian, and the answer is the bytes there
+// a physical byte address, big-endian, and the answer is the bytes there (not RadioFoundry's own blocks with
+// write-only keys, nand_d878uv.c)
 int d878uv_chip_reg_bytes(uint8_t chip, uint8_t pg, uint8_t reg, const uint8_t *data, uint8_t n, uint8_t *out,
 			  uint8_t cap)
 {
@@ -1119,6 +1120,9 @@ int d878uv_chip_reg_bytes(uint8_t chip, uint8_t pg, uint8_t reg, const uint8_t *
 #endif
 #if CONFIG_DMR
 	if (chip == 5) {
+		if (n != 0 && keyed && !D878UV_TX_BENCH) {
+			return -1;	// no baseband write while transmitting, as d878uv_chip_reg
+		}
 		return sct_board_field_io(pg, reg, data, n, n == 0, out, cap);
 	}
 #else

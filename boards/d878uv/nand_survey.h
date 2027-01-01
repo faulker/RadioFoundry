@@ -24,6 +24,21 @@ typedef struct {
 	bool page_used;			// the page being read has data
 } nand_survey_t;
 
+// Whether len bytes at addr all lie under limit, the first byte of RadioFoundry's own storage: with write-only keys
+// (CONFIG_KEYS_WRITE_ONLY) a raw read of the rest would give out what key_guard.h hides
+static inline bool nand_survey_readable(uint32_t addr, uint32_t len, uint32_t limit)
+{
+	return addr < limit && len <= limit - addr;
+}
+
+// The bytes and the hash of a block that may hold keys taken out of its summary; the counts stay
+static inline void nand_survey_hide(nand_survey_t *s)
+{
+	memset(s->head, 0xFF, sizeof(s->head));
+	memset(s->tail, 0xFF, sizeof(s->tail));
+	s->hash = 0;
+}
+
 static inline void nand_survey_begin(nand_survey_t *s, bool bad)
 {
 	memset(s, 0, sizeof(*s));

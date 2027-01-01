@@ -138,13 +138,16 @@ void key_guard_mask(uint32_t addr, uint8_t *buf, uint32_t len)
 	blank(addr, buf, len, m->staging_addr, m->staging_size);
 
 	uint32_t area = m->openfw_eeprom + CODEPLUG_KV_ADDR;
-	if (addr >= area + STORAGE_SECTOR || addr + len <= area || codeplug_foreign()) {
-		return;		// another firmware's bytes there are no keys of ours, and a backup needs them
+	if (addr >= area + STORAGE_SECTOR || addr + len <= area) {
+		return;
 	}
+	// An area of ours is masked whatever codeplug_foreign() says: that follows the channel records, which a host writes
 	walk_t w = { .addr = area };
 	if (!walk_begin(&w)) {
-		blank(addr, buf, len, area, STORAGE_SECTOR);
-		return;
+		if (!codeplug_foreign()) {
+			blank(addr, buf, len, area, STORAGE_SECTOR);
+		}
+		return;		// another firmware's bytes are no keys of ours, and a backup needs them
 	}
 	blank(addr, buf, len, area + w.end, STORAGE_SECTOR - w.end);	// what a longer area left behind
 	while (walk_next(&w)) {
@@ -167,7 +170,7 @@ void key_guard_fill(uint32_t addr, uint8_t *sector)
 	const hal_flash_map_t *m = storage_map();
 	bool changed = false;
 
-	if (m == NULL || addr != m->openfw_eeprom + CODEPLUG_KV_ADDR || codeplug_foreign() ||
+	if (m == NULL || addr != m->openfw_eeprom + CODEPLUG_KV_ADDR ||
 	    codeplug_kv_check(sector) != CODEPLUG_KV_VALID) {
 		return;
 	}

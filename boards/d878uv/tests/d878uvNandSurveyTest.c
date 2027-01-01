@@ -55,6 +55,18 @@ int main(void)
 	CHECK(out[0] == 0 && out[1] == 3 && out[2] == 2 && out[3] == 5 && out[4] == 9 && out[8] == 3 && out[9] == 0);
 	CHECK(out[12] == (uint8_t)s.hash && out[15] == (uint8_t)(s.hash >> 24) && out[16] == 0xFF && out[31] == 0xFF);
 
+	// Write-only keys: raw reads stop at RadioFoundry's storage, also one that starts under it or wraps past the top
+	const uint32_t own = 1792u * 64u * 2048u;
+	CHECK(nand_survey_readable(0x02F60000u, 32, own) && nand_survey_readable(own - 32u, 32, own));	// the calibration
+	CHECK(!nand_survey_readable(own - 31u, 32, own) && !nand_survey_readable(own, 1, own));
+	CHECK(!nand_survey_readable(0x0FFFFFFFu, 1, own) && !nand_survey_readable(0xFFFFFFF0u, 32, own));
+	nand_survey_hide(&s);
+	nand_survey_put(&s, out);
+	CHECK(out[1] == 3 && out[8] == 3 && out[12] == 0 && out[15] == 0);
+	for (unsigned i = 16; i < NAND_SURVEY_LEN; i++) {
+		CHECK(out[i] == 0xFF);
+	}
+
 	if (failures) {
 		printf("d878uvNandSurveyTest: %d failures\n", failures);
 		return 1;
