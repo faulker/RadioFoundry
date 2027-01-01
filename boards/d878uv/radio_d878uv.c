@@ -265,6 +265,7 @@ static at1846s_tone_t tone_of(const subtone_t *t, uint16_t *value)
 }
 
 static void tune_set(uint32_t duty);
+static bool rx_narrow;	// the receive channel is 12.5 kHz wide: its FM plays louder (vol_codec)
 
 static bool rx(uint32_t hz, radio_bw_t bw, const subtone_t *rx_tone)
 {
@@ -277,6 +278,7 @@ static bool rx(uint32_t hz, radio_bw_t bw, const subtone_t *rx_tone)
 	rx_tone_type = tone_of(rx_tone, &rx_tone_value);
 	uhf = hz >= 300000000u;
 	rx_hz = hz;
+	rx_narrow = bw != RADIO_BW_25K;
 	bool ok = at1846s_set_bandwidth(&rf, bw == RADIO_BW_25K ? AT1846S_BW_25K : AT1846S_BW_12K5) &&
 		  at1846s_set_mode(&rf, mode == RADIO_MODE_DMR ? AT1846S_MODE_DMR : AT1846S_MODE_FM) &&
 		  rf_gpio_apply() &&
@@ -768,7 +770,7 @@ static void status(radio_status_t *st)
 static void vol_apply(void)
 {
 #if CONFIG_DMR
-	d878uv_modem_volume(vol_codec(vol_pct, mode == RADIO_MODE_DMR));
+	d878uv_modem_volume(vol_codec(vol_pct, mode == RADIO_MODE_DMR, rx_narrow));
 #endif
 	// In DMR the AT1846S's output is the 4FSK the baseband decodes (on the codec's IN2R): kept at full
 	if (rf_ok) {
