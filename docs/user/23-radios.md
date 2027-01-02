@@ -1128,7 +1128,10 @@ Then write your codeplug back with the manufacturer's CPS. This has put version 
   than High. DCS on transmit and a VHF repeater are untried; a UHF repeater with CTCSS answered.
 - A checked battery scale. The percentage and voltage come from an assumed scale that fits two readings, not from a
   voltmeter. A low battery warns but never stops a transmission.
-- Bluetooth, FM broadcast, P25, NXDN, YSF and the hotspot aren't written. Satellite tracking doesn't fit the memory.
+- A Bluetooth PTT button or speaker microphone hasn't been tried. Headsets work both ways: pair one in **Settings >
+  Connections > Bluetooth** ([Bluetooth](17-settings.md#bluetooth)). The radio's own speaker stays quiet while it plays,
+  unless **Radio speaker too** is on.
+- FM broadcast, P25, NXDN, YSF and the hotspot aren't written. Satellite tracking doesn't fit the memory.
 - An encrypted DMR call joined after its start stays silent until the next call. No encrypted call has been tried on
   the air yet.
 - APRS receive has decoded a radio beside it. Weak and distant stations are untried.

@@ -33,6 +33,13 @@ void d878uv_afsk_end(void);
 #ifndef D878UV_MADCTL_XOR
 #define D878UV_MADCTL_XOR	0x08u
 #endif
+// --- Bluetooth (bt_d878uv.c), with CONFIG_BT. Input task ---
+#if CONFIG_BT
+#include "../anytone_family/bt/bt_uart4.h"	// the module's transport; radio_d878uv.c gives its audio state
+void d878uv_bt_init(void);
+uint32_t d878uv_bt_scan(void);		// key bits from the module's linked devices
+#endif
+
 // --- Radio (radio_d878uv.c) ---
 // The speaker amplifier line's level that turns it on (PIN_SPK_MUTE): high, measured (low at idle is quiet, high plays).
 // The opposite of the family's other GD32 board, where the same pin mutes

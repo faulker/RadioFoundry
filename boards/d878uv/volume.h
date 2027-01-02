@@ -32,13 +32,17 @@ typedef struct {
 // half the audio: narrow FM is VOL_NARROW_DB higher at every position, the two then equally loud. narrow is ignored in DMR
 #define VOL_NARROW_DB	6
 
-static inline vol_codec_t vol_codec(uint8_t percent, bool dmr, bool narrow)
+// A Bluetooth headset hears HPL too, and quietly (heard on a radio, 2027-01-01): with the radio's own speaker off, which
+// that level would overdrive, every position is VOL_BT_DB higher
+#define VOL_BT_DB	9
+
+static inline vol_codec_t vol_codec(uint8_t percent, bool dmr, bool narrow, bool headset)
 {
 	vol_codec_t v = { VOL_HPL_MIN & 0x3F, VOL_DAC_MIN };
 	if (percent == 0u) {
 		return v;
 	}
-	const int32_t range = dmr ? 26 : 46, top = dmr ? 20 : narrow ? VOL_NARROW_DB : 0;
+	const int32_t range = dmr ? 26 : 46, top = (dmr ? 20 : narrow ? VOL_NARROW_DB : 0) + (headset ? VOL_BT_DB : 0);
 	int32_t db = top - range + ((int32_t)(percent > 100u ? 99u : percent - 1u) * range + 49) / 99;
 	int32_t hpl = db < VOL_HPL_MIN ? VOL_HPL_MIN : db;
 	v.hpl = (uint8_t)(hpl & 0x3F);

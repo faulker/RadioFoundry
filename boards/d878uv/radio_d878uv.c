@@ -716,11 +716,21 @@ bool d878uv_burst_level(void)
 
 
 static uint8_t vol_pct = 100;	// the volume (vol_apply, below)
+static volatile bool speaker_on;	// audio(true): received audio plays
+// The received audio plays in a Bluetooth headset and not in the radio's speaker (anytone_bt_route, from the input
+// task); headset_done what the radio task last applied
+static volatile bool headset;
+static bool headset_done;
+static void amp_apply(void);
 
 static void status(radio_status_t *st)
 {
 	uint8_t rssi, noise;
 	uint16_t flags;
+	if (headset != headset_done && !keyed) {
+		amp_apply();
+		vol_apply();
+	}
 #if CONFIG_DMR && D878UV_TX
 	if (keyed && tx_dmr && txg_watch_stalled(&burst_watch, d878uv_burst_edges(), hal_millis())) {
 		tx_stalled++;
@@ -770,7 +780,7 @@ static void status(radio_status_t *st)
 static void vol_apply(void)
 {
 #if CONFIG_DMR
-	d878uv_modem_volume(vol_codec(vol_pct, mode == RADIO_MODE_DMR, rx_narrow));
+	d878uv_modem_volume(vol_codec(vol_pct, mode == RADIO_MODE_DMR, rx_narrow, headset_done));
 #endif
 	// In DMR the AT1846S's output is the 4FSK the baseband decodes (on the codec's IN2R): kept at full
 	if (rf_ok) {
@@ -788,14 +798,45 @@ static void volume(uint8_t percent)
 // the amplifier and off after it
 static void audio(bool on)
 {
+	speaker_on = on;
 	if (on) {
 		mcu_pin_write(PIN_VOICE_SPK, true);
-		mcu_pin_write(PIN_SPK_MUTE, D878UV_SPK_ON_LEVEL);
+		amp_apply();
 	} else {
 		mcu_pin_write(PIN_SPK_MUTE, !D878UV_SPK_ON_LEVEL);
 		mcu_pin_write(PIN_VOICE_SPK, false);
 	}
 }
+
+// The speaker's amplifier, off while a headset plays instead. Radio task
+static void amp_apply(void)
+{
+	headset_done = headset;
+	mcu_pin_write(PIN_SPK_MUTE, speaker_on && !headset_done ? D878UV_SPK_ON_LEVEL : !D878UV_SPK_ON_LEVEL);
+}
+
+#if CONFIG_BT_AUDIO
+// The module always hears the codec's HPL, after the volume: nothing to switch on for it, only the speaker off. The
+// next status poll applies it
+void anytone_bt_route(uint8_t path, bool local)
+{
+	headset = path == BT_ROUTE_RX && !local;
+}
+#endif
+
+#if CONFIG_BT
+uint8_t anytone_bt_radio_audio(void)
+{
+	return keyed ? BT_RADIO_TX : speaker_on ? BT_RADIO_RX : BT_RADIO_IDLE;
+}
+
+// Only a transmission holds the module's set-up and commands back (it may load the microphone line). Received audio
+// doesn't pass it, and a radio switched on with a busy channel would otherwise never set it up
+bool anytone_bt_quiet(void)
+{
+	return !keyed;
+}
+#endif
 
 // board.chip_reg: chip 0 is the AT1846S (page 0 or 1), for the debug link's register access. Writes go through the
 // driver's cache so it stays true

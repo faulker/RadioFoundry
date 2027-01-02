@@ -262,7 +262,7 @@ static bool set_uses(const uint8_t addr[6], uint8_t uses, uint8_t flags)
 		return false;
 	}
 	if (board.bt != NULL && board.bt->allow != NULL) {
-		(void)board.bt->allow(addr, p.uses);	// in effect at once if it is linked
+		(void)board.bt->allow(addr, p.kind, p.uses);	// in effect at once if it is linked
 	}
 	return true;
 }
@@ -288,7 +288,7 @@ bool bt_ends_alone(const hal_bt_peer_t *r)
 static bool end_alone(const hal_bt_peer_t *r)
 {
 	if (board.bt != NULL && board.bt->allow != NULL) {
-		(void)board.bt->allow(r->addr, 0);
+		(void)board.bt->allow(r->addr, r->kind, 0);
 	}
 	return !bt_ends_alone(r) || bt_disconnect(r);
 }
@@ -336,7 +336,7 @@ static bool pair_answer(bool accept)
 	p.flags = bt_kind_flags(p.kind);
 	bool ok = remember(&p, true, &uses);
 	if (board.bt->allow != NULL) {
-		(void)board.bt->allow(p.addr, ok ? uses : p.uses);
+		(void)board.bt->allow(p.addr, p.kind, ok ? uses : p.uses);
 	}
 	return ok;
 }
@@ -513,11 +513,19 @@ static void policy(void)
 		if (memcmp(p.addr, zero, 6) == 0) {
 			continue;	// a data link with no address: nothing to go by, so it gets nothing
 		}
-		uint8_t uses = 0, now_uses = p.uses;
+		uint8_t uses = 0, now_uses = p.uses, kind = p.kind;
 		if (!is_refused(p.addr)) {
 			p.uses = bt_kind_uses(p.kind);	// taken only by a device new to the list
 			p.flags = bt_kind_flags(p.kind);
 			bool known = remember(&p, false, &uses);
+			hal_bt_peer_t old;
+			uint16_t key;
+			if (known && kind == HAL_BT_KIND_OTHER && paired_walk(&old, 0, 1, p.addr, &key) != 0 &&
+			    (old.kind == HAL_BT_KIND_HEADSET || old.kind == HAL_BT_KIND_CAR || old.kind == HAL_BT_KIND_HEADPHONES)) {
+				// Linked again without saying what it is: as it was paired. Not a speaker mic, whose audio link
+				// alone is no whole link (auto_mic)
+				kind = old.kind;
+			}
 			bool mine = !known && user_recent && user_pick(&p);
 			if (mine && remember(&p, true, &uses)) {
 				user_recent = false;	// the device the user asked for: the next one is asked about
@@ -526,8 +534,8 @@ static void policy(void)
 				ask = true;
 			}
 		}
-		if (now_uses != uses && board.bt->allow != NULL) {
-			(void)board.bt->allow(p.addr, uses);
+		if ((now_uses != uses || kind != p.kind) && board.bt->allow != NULL) {
+			(void)board.bt->allow(p.addr, kind, uses);
 		}
 	}
 }

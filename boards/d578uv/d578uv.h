@@ -197,13 +197,9 @@ bool d578uv_nand_init(void);
 
 // --- Bluetooth (bt_d578uv.c, drivers/bluetooth), with CONFIG_BT. Input task ---
 #if CONFIG_BT
-#include "bluetooth/bt_dev.h"
-void d578uv_bt_init(void);
+#include "../anytone_family/bt/bt_uart4.h"	// the module's transport; radio_d578uv.c gives its supply and audio state
 uint32_t d578uv_bt_scan(void);		// key bits from the module's linked devices
 int8_t d578uv_mic_key_bit(uint8_t code);	// a speaker microphone's key code as a key bit, -1 none
-bool d578uv_bt_supply(bool on);		// shift register bit 0x02, the module's supply, only while d578uv_bt_quiet
-bool d578uv_bt_quiet(void);		// no audio path live (radio_d578uv.c)
-uint8_t d578uv_bt_radio_audio(void);	// what the radio's audio does (bt_cmdset.h BT_RADIO_*; radio_d578uv.c)
 #endif
 
 // --- GPS (gps_d578uv.c) ---

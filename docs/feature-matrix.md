@@ -90,13 +90,14 @@ is `tools/bringup.py list --radio <id>`.
 | `scan_lists` | off | off | off | off | off | off | off | off | off | not recorded | ✕ | off |
 | `nearby` | off | off | off | off | off | off | off | off | off | not recorded | ✕ | off |
 | `bandscope` | off | off | off | off | off | off | off | off | off | not recorded | ✕ | off |
+| `tool_help` | off | off | off | off | off | off | off | off | off | not recorded | ✕ | off |
 | `dual_watch` | not recorded | pass (seed) | not recorded | not recorded | not recorded | partial, needs re-run | partial, needs re-run | partial, needs re-run | partial, needs re-run | not recorded | ✕ | not recorded |
 | `beep` | not recorded | not recorded | not recorded | not recorded | not recorded | partial, needs re-run | partial, needs re-run | fail | fail | not recorded | partial, needs re-run | not recorded |
 | `signaling_tones` | not recorded | not recorded | not recorded | not recorded | off | not recorded | not recorded | not recorded | off | off | not recorded | not recorded |
 | `vibrate` | off | ✕ | not recorded | ✕ | ✕ | ✕ | ✕ | off | ✕ | off | ✕ | not written |
-| `bt_ptt` | off | ✕ | ✕ | off | ✕ | ✕ | off | off | pass, needs re-run | not written | ✕ | off |
-| `bt_audio` | not written | ✕ | ✕ | not written | ✕ | ✕ | not written | off | not written | not written | ✕ | not written |
-| `bt_hostlink` | not written | ✕ | ✕ | not written | ✕ | ✕ | not written | off | off | not written | ✕ | not written |
+| `bt_ptt` | off | ✕ | ✕ | off | ✕ | ✕ | off | off | pass, needs re-run | not recorded | ✕ | off |
+| `bt_audio` | not written | ✕ | ✕ | not written | ✕ | ✕ | not written | off | not written | not recorded | ✕ | not written |
+| `bt_hostlink` | not written | ✕ | ✕ | not written | ✕ | ✕ | not written | off | off | off | ✕ | not written |
 | `bt01` | off | ✕ | ✕ | off | ✕ | ✕ | off | off | not recorded | not written | ✕ | off |
 | `gps` | pass (seed) | not recorded | ✕ | not recorded | not recorded | partial, needs re-run | not recorded | partial, needs re-run | partial, needs re-run | not recorded | ✕ | ✕ |
 | `satellite_tle` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | off | off | ✕ | not recorded |
@@ -298,9 +299,9 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | `REF_TRIM` | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● |
 | `SPEAKER_SELECT` | ✕ | ✕ | ✕ | ● | ✕ | ✕ | ✕ | ✕ | ✕ | ● | ✕ | ✕ |
 | `VIBRATE` | ? | ✕ | ● | ✕ | ✕ | ✕ | ✕ | ? | ✕ | ? | ✕ | … |
-| `BT` | ? | ✕ | ✕ | ? | ✕ | ✕ | ? | ? | ● | … | ✕ | ? |
-| `BT_AUDIO` | … | ✕ | ✕ | … | ✕ | ✕ | … | ? | … | … | ✕ | … |
-| `BT_HOSTLINK` | … | ✕ | ✕ | … | ✕ | ✕ | … | ? | ○ | … | ✕ | … |
+| `BT` | ? | ✕ | ✕ | ? | ✕ | ✕ | ? | ? | ● | ● | ✕ | ? |
+| `BT_AUDIO` | … | ✕ | ✕ | … | ✕ | ✕ | … | ? | … | ● | ✕ | … |
+| `BT_HOSTLINK` | … | ✕ | ✕ | … | ✕ | ✕ | … | ? | ○ | ○ | ✕ | … |
 | `FOTA` | … | … | … | … | … | … | … | … | ○ | … | … | … |
 | `FOTA_UNSIGNED` | … | … | … | … | … | … | … | … | ○ | … | … | … |
 | `BT01` | ? | ✕ | ✕ | ? | ✕ | ✕ | ? | ? | ● | … | ✕ | ? |
@@ -321,6 +322,7 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | `GPS_SKY` | ● | ● | ✕ | ● | ● | ● | ● | ● | ● | ● | ✕ | ✕ |
 | `SATELLITE_TLE` | ● | ● | ● | ● | ● | ● | ● | ● | ○ | ○ | ✕ | ● |
 | `BANDSCOPE` | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ● | ✕ | ○ |
+| `TOOL_HELP` | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ● | ✕ | ○ |
 | `NEARBY` | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ● | ✕ | ○ |
 | `SCAN_LISTS` | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ● | ✕ | ○ |
 | `KEY_ASSIGN` | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● |

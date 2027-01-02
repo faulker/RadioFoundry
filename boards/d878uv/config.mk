@@ -34,11 +34,9 @@ BOARD_NOT_WRITTEN += BCAST_FM	# the RDA5807-family receiver answers on I2C; its 
 # The core's storage in RadioFoundry's own NAND range (nand_store_cfg.h). Off until this radio's blocks are surveyed:
 # without it nothing is ever written to the NAND, and settings and channels last until power off
 CONFIG_NAND_STORAGE ?= n
-BOARD_NOT_WRITTEN += BT_PTT	# the Bluetooth/APRS daughter board's link isn't measured on this radio
-BOARD_NOT_WRITTEN += BT	# the Bluetooth/APRS daughter board's link isn't measured on this radio
-BOARD_NOT_WRITTEN += BT01	# needs BT (above)
-BOARD_NOT_WRITTEN += BT_AUDIO	# needs BT (above)
-BOARD_NOT_WRITTEN += BT_HOSTLINK	# needs BT (above)
+# The Bluetooth module on UART4 (bt_d878uv.c): headset audio both ways works, a PTT button isn't tried yet
+CONFIG_BT ?= y
+BOARD_NOT_WRITTEN += BT01	# the speaker microphone's keys aren't mapped to this radio's yet
 # P25 and NXDN run on the soft modem from the RF chip's demodulator: that tap isn't
 # measured on this radio yet. Off by name (as their RAM must be, with DMR on)
 BOARD_NOT_WRITTEN += YSF	# the same demodulator tap as P25 (below)
@@ -68,7 +66,7 @@ CONFIG_SIG_TONES ?= n
 # other GD32 board. The USB network adapter and everything that runs on it, zone sharing, Tier III trunking, satellite
 # tracking, signaling tones and voice capture (off by default, a bench tool)
 # NAND_STORAGE is left out for safety, not RAM (above); CPS_FAST and DEBUG_MEM as write-only keys rule them out
-MAXIMAL_SKIP := NAND_STORAGE CPS_FAST DEBUG_MEM USB_NETWORK NET_PPP DMR_IP_GATEWAY NET_TCP NET_KISS NET_HTTP NET_HTTP_GZIP NET_WEBCTL NET_RIGCTL \
+MAXIMAL_SKIP := BT_HOSTLINK NAND_STORAGE CPS_FAST DEBUG_MEM USB_NETWORK NET_PPP DMR_IP_GATEWAY NET_TCP NET_KISS NET_HTTP NET_HTTP_GZIP NET_WEBCTL NET_RIGCTL \
 	NET_APRSIS MDNS TFTP TFTP_IDDB SNMP DMR_CONTROL_STATION ZONE_SHARE DMR_TRUNK DMR_TRUNK_TX DMR_TRUNK_SUPL \
 	DMR_TRUNK_GW SATELLITE_TLE SIG_TONES VOICE_CAPTURE
 MAXIMAL_VARS := CONFIG_SATELLITE_TLE=n CONFIG_SIG_TONES=n

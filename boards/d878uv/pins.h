@@ -77,6 +77,13 @@
 #define PIN_SPK_MUTE		GPIOA, MCU_PIN(7)
 #define PIN_VOICE_SPK		GPIOE, MCU_PIN(0)	// the codec's (baseband's) voice to the speaker, high = on (measured)
 
+// The Bluetooth module: its supply, high = on, and its serial line, the MCU's UART4
+#define PIN_BT_SUPPLY		GPIOA, MCU_PIN(1)
+#define PIN_BT_TX		GPIOC, MCU_PIN(10)
+#define PIN_BT_RX		GPIOC, MCU_PIN(11)
+#define BT_TX_AF		0u	// this part has one function per pin
+#define BT_RX_AF		0u
+
 // The LED, high = lit
 #define PIN_LED_GREEN		GPIOE, MCU_PIN(3)
 #define PIN_LED_BLUE		GPIOE, MCU_PIN(4)

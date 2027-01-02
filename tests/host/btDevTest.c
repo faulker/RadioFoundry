@@ -179,7 +179,7 @@ static void test_at_stream(void)
 {
 	at_on();
 	feed("+CONN=0123456789AB,SPP\r\n");
-	CHECK(bt_dev_hal.allow((const uint8_t *)"\x01\x23\x45\x67\x89\xAB", HAL_BT_USE_ALL));
+	CHECK(bt_dev_hal.allow((const uint8_t *)"\x01\x23\x45\x67\x89\xAB", HAL_BT_KIND_OTHER, HAL_BT_USE_ALL));
 	feed("+ADATA:00,2\r\nhi");
 	uint8_t got[4];
 	CHECK(bt_dev_hal.stream->read(got, sizeof(got)) == 2u && memcmp(got, "hi", 2) == 0);
@@ -216,7 +216,7 @@ static void test_at_request_then_data(void)
 {
 	at_on();
 	feed("+CONN=0123456789AB,SPP\r\n");
-	CHECK(bt_dev_hal.allow((const uint8_t *)"\x01\x23\x45\x67\x89\xAB", HAL_BT_USE_ALL));
+	CHECK(bt_dev_hal.allow((const uint8_t *)"\x01\x23\x45\x67\x89\xAB", HAL_BT_KIND_OTHER, HAL_BT_USE_ALL));
 	feed("+ADATA:00,2\r\nhi");
 	settle();
 	clear();
@@ -246,7 +246,7 @@ static void test_at_lost_answer(void)
 {
 	at_on();
 	feed("+CONN=0123456789AB,SPP\r\n");
-	CHECK(bt_dev_hal.allow((const uint8_t *)"\x01\x23\x45\x67\x89\xAB", HAL_BT_USE_ALL));
+	CHECK(bt_dev_hal.allow((const uint8_t *)"\x01\x23\x45\x67\x89\xAB", HAL_BT_KIND_OTHER, HAL_BT_USE_ALL));
 	feed("+ADATA:00,2\r\nhi");
 	settle();
 	clear();
@@ -263,7 +263,7 @@ static void test_at_raw_then_data(void)
 {
 	at_on();
 	feed("+CONN=0123456789AB,SPP\r\n");
-	CHECK(bt_dev_hal.allow((const uint8_t *)"\x01\x23\x45\x67\x89\xAB", HAL_BT_USE_ALL));
+	CHECK(bt_dev_hal.allow((const uint8_t *)"\x01\x23\x45\x67\x89\xAB", HAL_BT_KIND_OTHER, HAL_BT_USE_ALL));
 	feed("+ADATA:00,2\r\nhi");
 	settle();
 	clear();

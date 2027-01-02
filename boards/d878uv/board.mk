@@ -19,7 +19,8 @@ MCU_DEFS   += -DADC_STREAM_TIMER4=1 -DSAMPLE_TAP_OVER_MIN_HZ=9600u
 MCU_DEFS   += -DUI_TASK_STACK_WORDS=538 -DSTART_TASK_STACK=720 -DRADIO_TASK_STACK=660 -DHOSTLINK_TASK_STACK=612
 BOARD_DIRS := boards/d878uv boards/anytone_family drivers/display/st7735 drivers/flash/spi_nand drivers/flash/nand_store drivers/input/quadrature drivers/modem/sct drivers/rf/at1846s drivers/rf/rfbus drivers/rf/subaudio \
               drivers/audio/sample_tap drivers/audio/adc_pcm drivers/audio/tone_synth drivers/audio/afsk_tonegen \
-              platform/gd32f30x/gps_uart drivers/gps/nmea_line drivers/gps/gps_rx
+              platform/gd32f30x/gps_uart drivers/gps/nmea_line drivers/gps/gps_rx \
+              drivers/bluetooth drivers/bluetooth/cmd_at boards/anytone_family/bt
 # The core's storage on the NAND, with CONFIG_NAND_STORAGE
 BOARD_NAND_DIRS := drivers/flash/nand_sectors drivers/flash/nand_blocks
 # The 160x128 panel in 16 colors: the 4 bpp frame buffer is 10240 B and 128 rows

@@ -13,6 +13,7 @@ enum {
 	KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9,
 	KEY_STAR, KEY_HASH, KEY_MENU, KEY_UP, KEY_DOWN, KEY_EXIT, KEY_P1, KEY_P2,
 	KEY_PF1, KEY_PF2, KEY_PF3, KEY_PTT,
+	KEY_BT_MONITOR,		// a Bluetooth microphone's Monitor key (bt_d878uv.c)
 	KEY_COUNT
 };
 _Static_assert(KEY_COUNT <= 32, "the key scan is a 32-bit mask");

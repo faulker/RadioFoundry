@@ -50,6 +50,9 @@ static void init(void)
 	mcu_exti_enable(ENC_LINES);
 	NVIC_SetPriority(MCU_EXTI9_5_IRQn, 6);
 	NVIC_EnableIRQ(MCU_EXTI9_5_IRQn);
+#if CONFIG_BT
+	d878uv_bt_init();
+#endif
 }
 
 static uint8_t sense_low(void)
@@ -93,12 +96,18 @@ static uint32_t scan(void)
 	if (!mcu_pin_read(PIN_PF2)) {
 		m |= 1u << KEY_PF2;
 	}
+#if CONFIG_BT
+	m |= d878uv_bt_scan();
+#endif
 	return m;
 }
 
 static int8_t encoder(void)
 {
 	int32_t d = quad_take(&enc, &enc_taken);
+#if CONFIG_BT
+	d += bt_dev_detents();
+#endif
 	return (int8_t)(d > INT8_MAX ? INT8_MAX : d < INT8_MIN ? INT8_MIN : d);
 }
 

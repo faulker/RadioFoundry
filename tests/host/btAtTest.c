@@ -46,7 +46,7 @@ static void feed(bt_t *b, const char *s)
 static void allow_all(bt_t *b)
 {
 	for (uint8_t i = 0; i < b->links; i++) {
-		CHECK(bt_allow(b, b->linked[i].addr, HAL_BT_USE_ALL));
+		CHECK(bt_allow(b, b->linked[i].addr, HAL_BT_KIND_OTHER, HAL_BT_USE_ALL));
 	}
 	b->data_uses = HAL_BT_USE_ALL;
 }
@@ -94,11 +94,20 @@ static void test_ptt_sources(void)
 	feed(&b, "+CONN=112233445566,PTT\r\n+PTTKEY=1\r\n");
 	CHECK(b.fob_ptt && !bt_ptt(&b));
 	static const uint8_t fob[6] = { 0x11, 0x22, 0x33, 0x44, 0x55, 0x66 }, other[6] = { 1, 2, 3, 4, 5, 6 };
-	CHECK(!bt_allow(&b, other, HAL_BT_USE_PTT));	// not linked
-	CHECK(bt_allow(&b, fob, HAL_BT_USE_AUDIO) && !bt_ptt(&b));	// allowed audio only
-	CHECK(bt_allow(&b, fob, HAL_BT_USE_PTT) && bt_ptt(&b));
+	CHECK(!bt_allow(&b, other, HAL_BT_KIND_OTHER, HAL_BT_USE_PTT));	// not linked
+	CHECK(bt_allow(&b, fob, HAL_BT_KIND_OTHER, HAL_BT_USE_AUDIO) && !bt_ptt(&b));	// allowed audio only
+	CHECK(bt_allow(&b, fob, HAL_BT_KIND_OTHER, HAL_BT_USE_PTT) && bt_ptt(&b));
 	feed(&b, "+PTTKEY=0\r\n");
 	CHECK(!bt_ptt(&b));
+	// A classic link that named no kind takes the paired list's, never a Low Energy one's; a known kind stays
+	static const uint8_t set[6] = { 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6 };
+	bt_t h;
+	test_init(&h);
+	feed(&h, "+CONN:A1A2A3A4A5A6,\r\n");
+	CHECK(h.links == 1u && h.linked[0].kind == HAL_BT_KIND_OTHER);
+	CHECK(bt_allow(&h, set, HAL_BT_KIND_PTT, HAL_BT_USE_AUDIO) && h.linked[0].kind == HAL_BT_KIND_OTHER);
+	CHECK(bt_allow(&h, set, HAL_BT_KIND_HEADSET, HAL_BT_USE_AUDIO) && h.linked[0].kind == HAL_BT_KIND_HEADSET);
+	CHECK(bt_allow(&h, set, HAL_BT_KIND_CAR, HAL_BT_USE_AUDIO) && h.linked[0].kind == HAL_BT_KIND_HEADSET);
 	// the module prints ':'
 	feed(&b, "+PTTKEY:1\r\n");
 	CHECK(b.fob_ptt);
@@ -107,7 +116,7 @@ static void test_ptt_sources(void)
 	// the hands-free button toggles for the one classic device allowed PTT; 0 clears
 	static const uint8_t hs[6] = { 0x11, 0x22, 0x33, 0x44, 0x55, 0x77 };
 	feed(&b, "+CONN=112233445577,AG\r\n");
-	CHECK(bt_allow(&b, hs, HAL_BT_USE_PTT));
+	CHECK(bt_allow(&b, hs, HAL_BT_KIND_OTHER, HAL_BT_USE_PTT));
 	feed(&b, "+HFREQ:1\r\n");
 	CHECK(b.hf_ptt);
 	feed(&b, "+HFREQ:1\r\n");
@@ -494,7 +503,7 @@ static void test_kinds(void)
 static bool line_is(bt_at_ctl_t *c, bt_t *b, const char *want)
 {
 	char out[BT_CTL_LINE];
-	uint8_t n = bt_at_ctl_line(c, b, out);
+	uint8_t n = bt_at_ctl_line(c, b, out, false);
 	size_t w = strlen(want);
 	if (n != w + 2u || memcmp(out, want, w) != 0 || out[w] != '\r' || out[w + 1u] != '\n') {
 		printf("  got \"%.*s\" want \"%s\"\n", n > 2u ? n - 2 : 0, out, want);
@@ -514,7 +523,7 @@ static void test_ctl(void)
 	b.audio = false;
 	c.audio = 0;
 	c.audio_sent = 0;
-	CHECK(bt_at_ctl_line(&c, &b, out) == 0u);
+	CHECK(bt_at_ctl_line(&c, &b, out, false) == 0u);
 	strcpy(b.name, "N4 radio");
 	strcpy(b.pin, "123456");
 	c.mic = 7;
@@ -541,27 +550,37 @@ static void test_ctl(void)
 	CHECK(line_is(&c, &b, "AT+CONN?"));
 	CHECK(line_is(&c, &b, "AT+MICGAIN=7"));
 	CHECK(line_is(&c, &b, "AT+SPKGAIN=230"));
-	CHECK(bt_at_ctl_line(&c, &b, out) == 0u);
+	CHECK(bt_at_ctl_line(&c, &b, out, false) == 0u);
 	// The longest name still fits the line
 	memset(b.name, 'x', HAL_BT_NAME_MAX);
 	b.name[HAL_BT_NAME_MAX] = '\0';
 	bt_at_ctl_ask(&c, BT_AT_DO_LENAME);
-	CHECK(bt_at_ctl_line(&c, &b, out) == 11u + HAL_BT_NAME_MAX + 1u + 2u);
+	CHECK(bt_at_ctl_line(&c, &b, out, false) == 11u + HAL_BT_NAME_MAX + 1u + 2u);
 	// The audio path: the link first when it opens, last when it closes
 	c.audio = BT_AUDIO_LINK | BT_AUDIO_SPK;
 	CHECK(line_is(&c, &b, "AT+AUDIO=1"));
 	CHECK(line_is(&c, &b, "AT+SPKEN=1"));
-	CHECK(bt_at_ctl_line(&c, &b, out) == 0u);
+	CHECK(bt_at_ctl_line(&c, &b, out, false) == 0u);
 	c.audio = 0;
 	CHECK(line_is(&c, &b, "AT+SPKEN=0"));
 	CHECK(line_is(&c, &b, "AT+AUDIO=0"));
-	CHECK(bt_at_ctl_line(&c, &b, out) == 0u);
+	CHECK(bt_at_ctl_line(&c, &b, out, false) == 0u);
+	// While audio is live only the switches go: a scan asked waits, the microphone path opens
+	bt_at_ctl_ask(&c, BT_AT_DO_SCAN);
+	c.audio = BT_AUDIO_LINK | BT_AUDIO_MIC;
+	CHECK(bt_at_ctl_line(&c, &b, out, true) == 12u && memcmp(out, "AT+AUDIO=1\r\n", 12) == 0);
+	CHECK(bt_at_ctl_line(&c, &b, out, true) == 12u && memcmp(out, "AT+MICEN=1\r\n", 12) == 0);
+	CHECK(bt_at_ctl_line(&c, &b, out, true) == 0u);
+	CHECK(line_is(&c, &b, "AT+SCAN=1"));		// quiet again: the scan
+	c.audio = 0;
+	CHECK(line_is(&c, &b, "AT+MICEN=0"));
+	CHECK(line_is(&c, &b, "AT+AUDIO=0"));
 	// Unknown after a restart: every switch goes out once
 	bt_at_ctl_reset(&c);
 	CHECK(line_is(&c, &b, "AT+SPKEN=0"));
 	CHECK(line_is(&c, &b, "AT+MICEN=0"));
 	CHECK(line_is(&c, &b, "AT+AUDIO=0"));
-	CHECK(bt_at_ctl_line(&c, &b, out) == 0u);
+	CHECK(bt_at_ctl_line(&c, &b, out, false) == 0u);
 	// What the path should be
 	CHECK(bt_audio_want(BT_RADIO_TX, true, true, 0) == (BT_AUDIO_LINK | BT_AUDIO_MIC));
 	CHECK(bt_audio_want(BT_RADIO_TX, false, true, 0) == BT_AUDIO_LINK);
@@ -1244,7 +1263,7 @@ static void test_mic_is(void)
 	feed_n(&b, f, sizeof(f) - 1u);
 	CHECK(b.links == 1 && b.linked[0].kind == HAL_BT_KIND_MIC);
 	static const uint8_t m[6] = { 0x3C, 0x8D, 0xB2, 0x10, 0x1B, 0x00 };
-	CHECK(bt_allow(&b, m, HAL_BT_USE_AUDIO | HAL_BT_USE_PTT));
+	CHECK(bt_allow(&b, m, HAL_BT_KIND_OTHER, HAL_BT_USE_AUDIO | HAL_BT_USE_PTT));
 	tunnel(&b, "+PTT=P\r\n");
 	CHECK(bt_ptt(&b));
 }
@@ -1258,7 +1277,7 @@ static void test_data_uses_unknown(void)
 	test_init(&b);
 	feed(&b, "+CONN:3C8DB2101B00,AG\r\n");
 	CHECK(b.links == 1 && b.linked[0].kind == HAL_BT_KIND_OTHER);
-	CHECK(bt_allow(&b, mic, HAL_BT_USE_PTT));
+	CHECK(bt_allow(&b, mic, HAL_BT_KIND_OTHER, HAL_BT_USE_PTT));
 	tunnel(&b, "+PTT=P\r\n");
 	CHECK(b.mic_ptt && bt_ptt(&b));
 	feed(&b, "+CONN:112233445566,AG\r\n");

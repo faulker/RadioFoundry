@@ -88,10 +88,13 @@ static bool fake_scan(bool ptt) { (void)ptt; return true; }
 static bool fake_connect(const hal_bt_peer_t *p) { connected = *p; connects++; return true; }
 
 // What the core allowed each linked device: kept in the fake's list, as the driver keeps it
-static bool fake_allow(const uint8_t addr[6], uint8_t uses)
+static bool fake_allow(const uint8_t addr[6], uint8_t kind, uint8_t uses)
 {
 	for (uint8_t i = 0; i < links; i++) {
 		if (memcmp(linked[i].addr, addr, 6) == 0) {
+			if (linked[i].kind == HAL_BT_KIND_OTHER) {
+				linked[i].kind = kind;
+			}
 			linked[i].uses = uses;
 			return true;
 		}
@@ -693,6 +696,19 @@ static void test_user_pick(void)
 	CHECK(bt_is_paired(button.addr) && linked[0].uses != 0u);
 }
 
+// A paired headset the module linked again without its kind: the driver is told it, so its audio works
+static void test_kind_again(void)
+{
+	hal_bt_peer_t hs = peer(0x52, HAL_BT_KIND_HEADSET, "Buds");
+	links = 0;
+	user_link_up(&hs);
+	hal_bt_peer_t hs0 = peer(0x52, HAL_BT_KIND_OTHER, "");
+	links = 0;
+	link_up(&hs0);
+	CHECK(linked[0].kind == HAL_BT_KIND_HEADSET && (linked[0].uses & HAL_BT_USE_AUDIO) != 0u);
+	CHECK(bt_forget(&hs));
+}
+
 int main(void)
 {
 	sim_flash_create(FLASH_SIZE, &map);
@@ -710,6 +726,7 @@ int main(void)
 	test_lacks();
 	test_name();
 	test_user_pick();
+	test_kind_again();
 #if CONFIG_BT01
 	test_mic_view();
 #endif

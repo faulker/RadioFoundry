@@ -205,7 +205,7 @@ const board_t board = {
 #endif
 	.power = &d578uv_power,
 #if CONFIG_BT
-	.bt = &bt_dev_hal,	// the Bluetooth module on UART4 (bt_d578uv.c)
+	.bt = &bt_dev_hal,	// the Bluetooth module on UART4 (anytone_family/bt)
 #endif
 #if CONFIG_USB
 	.host_port = &usb_cdc_stream,	// the debug link, CPS and the hotspot's MMDVM on the USB serial port

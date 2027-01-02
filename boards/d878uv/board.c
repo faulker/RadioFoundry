@@ -46,6 +46,9 @@ static const keymap_entry_t keymap[] = {
 	{ KEY_PF2, ACT_AB, ACT_DUAL_WATCH, false, false, 0 },	// below PTT: the other channel; held, dual watch
 	{ KEY_PF3, ACT_VFO_TOGGLE, ACT_COPY_VFO, false, false, 0 },
 	{ KEY_PTT, ACT_PTT, ACT_PTT, true, false, 0 },
+#if CONFIG_BT
+	{ KEY_BT_MONITOR, ACT_MONITOR, ACT_MONITOR, true, false, 0 },
+#endif
 	{ KEY_0, ACT_DIGIT_0, ACT_DIGIT_0, false, false, 0 },
 	{ KEY_1, ACT_DIGIT_1, ACT_DIGIT_1, false, false, 0 },
 	{ KEY_2, ACT_DIGIT_2, ACT_DIGIT_2, false, false, 0 },
@@ -100,6 +103,9 @@ const board_t board = {
 	.radio = &d878uv_radio,
 	.chip_reg = d878uv_chip_reg,
 	.power = &d878uv_power,
+#if CONFIG_BT
+	.bt = &bt_dev_hal,	// the Bluetooth module on UART4 (bt_d878uv.c)
+#endif
 	.battery_low_mv = BAT_LOW_MV,	// no critical level (it refuses transmit) until the scale is checked
 #if CONFIG_USB
 	.host_port = &usb_cdc_stream,	// the debug link and CPS on the USB serial port

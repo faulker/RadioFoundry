@@ -18,7 +18,7 @@ bands = "136-174 / 400-480 MHz"
 power = "up to 7 W"
 display = "1.77\" color, 160 × 128"
 gallery = "160x128"
-# The DMR baseband's vocoder plays the voice; no vibration motor or Bluetooth link is measured on the radio yet
+# The DMR baseband's vocoder plays the voice; no vibration motor is measured on the radio yet
 unconfirmed = { VIBRATE = "whether a vibration motor is fitted is not known (docs/testing/d878uv-bringup.md 4.2)" }
 # One MCU is known on this model: the update mode's model answer names the variant (tools/rfoundry/rfoundry/anytone.py)
 variant_pattern = '(GD)32'

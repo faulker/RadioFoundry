@@ -189,11 +189,15 @@ static inline bool bt_monitor(const bt_t *b)
 }
 
 // What the linked device addr may do. False when it isn't linked
-static inline bool bt_allow(bt_t *b, const uint8_t addr[6], uint8_t uses)
+// kind: the paired list's, for a classic link that came up without one (a device the module linked again by itself)
+static inline bool bt_allow(bt_t *b, const uint8_t addr[6], uint8_t kind, uint8_t uses)
 {
 	bool found = false;
 	int i = bt_peer_find(b->linked, b->links, addr);
 	if (i >= 0) {
+		if (b->linked[i].kind == HAL_BT_KIND_OTHER && kind < HAL_BT_KIND_COUNT && !bt_kinds[kind].le) {
+			b->linked[i].kind = kind;
+		}
 		b->linked[i].uses = uses;
 		found = true;
 	}

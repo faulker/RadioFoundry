@@ -148,7 +148,7 @@ static void init(void)
 	NVIC_EnableIRQ(MIC_USART_IRQn);
 	mcu_adc_init();
 #if CONFIG_BT
-	d578uv_bt_init();
+	anytone_bt_init();
 #endif
 	// Two steps per detent, resting where the lines are equal (to be checked on the radio)
 	quad_init(&enc, 2, QUAD_REST_EQUAL, enc_ab());

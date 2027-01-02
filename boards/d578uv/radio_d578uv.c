@@ -285,7 +285,7 @@ static bool src_b;
 static bool a_kept;
 static struct { uint32_t hz; radio_bw_t bw; bool digital; subtone_t tone; int16_t trim; } a_set;
 static bool transmitting;
-static bool bt_supply_off;	// the Bluetooth module's supply held off (d578uv_bt_supply): sr_set leaves SR_BOOT clear
+static bool bt_supply_off;	// the Bluetooth module's supply held off (anytone_bt_supply): sr_set leaves SR_BOOT clear
 static uint8_t sr;			// the shift register's outputs
 static bool main_audio;			// side A's audio to the speaker (audio())
 // The squelch tail: when an FM carrier goes, the chip's noise reading takes a poll or two to rise, and the core's
@@ -585,12 +585,12 @@ static bool bt_quiet(void)
 	return quiet;
 }
 
-bool d578uv_bt_quiet(void)
+bool anytone_bt_quiet(void)
 {
 	return bt_quiet();
 }
 
-uint8_t d578uv_bt_radio_audio(void)
+uint8_t anytone_bt_radio_audio(void)
 {
 	bool rx = main_audio;
 #if CONFIG_DUAL_WATCH
@@ -602,7 +602,7 @@ uint8_t d578uv_bt_radio_audio(void)
 // The Bluetooth module's supply (and the APRS add-on board's), from the input task (bt_d578uv.c); false, not now
 // (bt_quiet): the caller asks again. In a critical section: the radio task, of higher priority, also writes the
 // register, and a write it preempted would shift out a stale image
-bool d578uv_bt_supply(bool on)
+bool anytone_bt_supply(bool on)
 {
 	taskENTER_CRITICAL();
 	bool done = bt_quiet();

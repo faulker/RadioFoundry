@@ -138,6 +138,8 @@ name ([codeplug-settings.md](codeplug-settings.md) has the bytes). A device goes
 choices takes its kind's defaults. A paired device's record takes a newer name and a known kind when the device
 links; an unknown kind never replaces a known one, and a device paired while the kind was unknown adds the kind's
 defaults to the device's choices once the kind is known. The record is written only when one of them changed.
+A headset, headphones or car kit the module linked again without naming its kind is taken as the paired list has it, so
+its audio works (`hal_bt_t.allow`).
 
 The module keeps its own pairing keys and reconnects to the devices it paired with by itself. The paired list is
 what the menu shows and what Connect and Forget act on.
@@ -206,6 +208,14 @@ The audio path follows the radio: transmitting from a headset's microphone opens
 receiving to a headset or headphones opens the link and its speaker path. Between the two the link stays open 5 s,
 so a reply right after an over doesn't wait for the link. The board routes the radio's audio to the module and
 back (`bt_port_t` route). **Radio speaker too** keeps the radio's own speaker playing with a headset linked.
+
+The path's switches (`AT+AUDIO`, `AT+SPKEN`, `AT+MICEN`) go while audio is live: they are the only commands that do
+(the rest wait for quiet), since the radio's transmission or received audio is what opens the path.
+
+Where the module hears only one of two receivers, the board runs dual watch on that one alone while a linked device
+plays the received audio (`bt_dev_audio_out`), so it alternates onto the channel with activity. The radios with the
+hands-free path are the `BT_AUDIO` row of [feature-matrix.md](../feature-matrix.md); how each switches it is in its
+board's route (`bt_port_t` route).
 
 ## 6. Host link (`CONFIG_BT_HOSTLINK`)
 
