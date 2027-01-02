@@ -1132,8 +1132,9 @@ Then write your codeplug back with the manufacturer's CPS. This has put version 
   Connections > Bluetooth** ([Bluetooth](17-settings.md#bluetooth)). The radio's own speaker stays quiet while it plays,
   unless **Radio speaker too** is on.
 - FM broadcast, P25, NXDN, YSF and the hotspot aren't written. Satellite tracking doesn't fit the memory.
-- An encrypted DMR call joined after its start stays silent until the next call. No encrypted call has been tried on
-  the air yet.
+- An encrypted DMR call joined after its start stays silent until the next call. AES-256 calls work both ways with
+  another RadioFoundry radio; the other ciphers haven't been tried on the air.
+- VOX isn't written: the microphone's level can't be read yet.
 - APRS receive has decoded a radio beside it. Weak and distant stations are untried.
 - APRS transmit on FM is in the build with transmit on. A receiver beside the radio decoded a packet; a digipeater
   repeating one is untried.

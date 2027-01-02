@@ -47,7 +47,7 @@ is `tools/bringup.py list --radio <id>`.
 | `fm_tx_tones` | not recorded | pass (seed) | not recorded | not recorded | not written | partial, needs re-run | pass, needs re-run | partial, needs re-run | partial, needs re-run | not recorded | partial, needs re-run | not recorded |
 | `tone_burst_key` | not recorded | not recorded | not recorded | not recorded | not recorded | partial, needs re-run | not recorded | partial, needs re-run | pass, needs re-run | not recorded | partial, needs re-run | not recorded |
 | `dtmf` | not recorded | not recorded | not recorded | not recorded | not written | partial, needs re-run | pass, needs re-run | partial, needs re-run | pass, needs re-run | not recorded | ✕ | not recorded |
-| `vox` | not written | not recorded | not recorded | not written | not recorded | partial, needs re-run | pass, needs re-run | pass, needs re-run | pass, needs re-run | not recorded | not written | not written |
+| `vox` | not written | not recorded | not recorded | not written | not recorded | partial, needs re-run | pass, needs re-run | pass, needs re-run | pass, needs re-run | not written | not written | not written |
 | `battery_save` | pass (seed) | pass (seed) | not recorded | not recorded | not recorded | partial, needs re-run | pass, needs re-run | pass, needs re-run | pass, needs re-run | not recorded | partial, needs re-run | not recorded |
 | `am_rx` | not recorded | ✕ | not recorded | ✕ | ✕ | ✕ | ✕ | not written | fail | ✕ | ✕ | not recorded |
 | `bcast_fm` | not recorded | ✕ | not recorded | not written | ✕ | ✕ | ✕ | pass, needs re-run | pass, needs re-run | not written | ✕ | not recorded |
@@ -295,7 +295,7 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | `FM_TX_TONES` | ● | ● | ● | ● | … | ● | ● | ● | ● | ● | ● | ● |
 | `DTMF` | ● | ● | ● | ● | … | ● | ● | ● | ● | ● | ✕ | ● |
 | `RX_EXT` | ● | ● | ● | ● | … | ● | … | ● | ● | ● | ● | ● |
-| `VOX` | … | ● | ● | … | ● | ● | ● | ● | ● | ● | … | … |
+| `VOX` | … | ● | ● | … | ● | ● | ● | ● | ● | … | … | … |
 | `REF_TRIM` | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● |
 | `SPEAKER_SELECT` | ✕ | ✕ | ✕ | ● | ✕ | ✕ | ✕ | ✕ | ✕ | ● | ✕ | ✕ |
 | `VIBRATE` | ? | ✕ | ● | ✕ | ✕ | ✕ | ✕ | ? | ✕ | ? | ✕ | … |

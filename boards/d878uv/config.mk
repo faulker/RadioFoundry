@@ -30,6 +30,7 @@ BOARD_NOT_WRITTEN += HOTSPOT	# needs the voice frames on the MCU: the baseband's
 BOARD_NOT_WRITTEN += HOTSPOT_SPLIT	# needs the hotspot (above)
 BOARD_NOT_WRITTEN += SFR	# needs the voice frames on the MCU (above)
 BOARD_NOT_WRITTEN += NET_USRP	# needs an audio tap (PCM both ways)
+BOARD_NOT_WRITTEN += VOX	# nothing reads the microphone's level yet (hal_power_t.mic_level)
 BOARD_NOT_WRITTEN += BCAST_FM	# the RDA5807-family receiver answers on I2C; its driver isn't wired up yet
 # The core's storage in RadioFoundry's own NAND range (nand_store_cfg.h). Off until this radio's blocks are surveyed:
 # without it nothing is ever written to the NAND, and settings and channels last until power off
