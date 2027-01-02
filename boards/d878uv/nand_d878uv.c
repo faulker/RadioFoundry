@@ -13,9 +13,7 @@
 #if CONFIG_DIAG
 #include "nand_survey.h"
 #endif
-#if CONFIG_NAND_STORAGE
-#include "nand_store_cfg.h"
-#endif
+#include "nand_store_cfg.h"	// without the storage too: the raw read keeps off its blocks (OWN_ADDR)
 
 #define PAGE		2048u
 #define PPB		64u
